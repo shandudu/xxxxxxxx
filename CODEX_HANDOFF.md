@@ -48,7 +48,7 @@
 | **平台治理与双语字典** | 统一预警中心（`GET /api/v1/monitors/alerts`，聚合 5 类风险）；372 个接口权限扫描；双语可配置字典（`sys_dict_data` 扩展中英文长文本、`getDictText` 变量替换、`ui_tips`/`api_errors` 首批 73 条） | `/monitor/alerts`、字典管理页；首批 6 个模块已切入可配置双语提示 | 整项目验收 `validate_project_acceptance.py` 曾达 `checks=25`；双语字典提交 `b34b1e1`/`154d11d` 已推送 |
 | **包装、箱托交付与 ECO（最新未提交）** | `production/packaging`：包装规格/任务/箱码 HU/Lot-SN 扫码/称重失效与版本锁/防重锁/封箱/标签打印预览/检验放行/返包闭环/扫码追溯/扫码找箱；**整箱分配与扫码发货**；**组托拆托与扫托交付**；**ECO 工程变更** | `plugins/packaging`、销售管理 → 整箱交付、生产执行 → ECO 工程变更 | **Turn 110–123 全部本地实测通过（最新 376 项测试 + 8 项专项 + 前端构建 + 本机 MySQL 已建新表），但均尚未 `git commit / push`** |
 | **ERP+MOM 统一单账本内核（2026-12 新增）** | `erp_kernel`（18 张表）：移动类型引擎 + Mini-OBYC + Mini-ACDOCA、混合正领/倒冲/欠料补冲、边角料 `531` 回收、零在制结案、往来对账/三单匹配/`2202` 暂估/多对多核销/账龄、遗留单据幂等桥接、利润表/资产负债表/工单差异分析、月结 5 项体检与 `4103` 自动结转损益关账 | `plugins/erp-kernel`（6 大工作台页签，已与运行目录字节级对齐） | 已随安全还原点提交至本地 `14dbb3c`（未 push） |
-| **Batches 4–12 深化闭环（2026-12-28~29）** | eSOP/FAI（`a7e9s2o4p6f8`）、委外加工（`b8s3u5b7c9n1`）、采购 RFQ（`c9r4f6q8a2b3`）、替代料审批（`d2s5u8b3m6n9`）、巡检 SPC（`e3s6p9c4q7r2`）、IoT 设备接入与 OEE 对账（`f4i7o0t5d8e3`）、制造报价与毛利回看（`g5q8u1o6t9m4`）、机台扫码上料闭环（`h6f9e2d5c8a1`）、**单件 SN 过站与关键件一对一追溯（`i7s0n3w6k9p2`）** | `esop.vue`、`subcontract.vue`、`rfq.vue`、`substitute.vue`、`spc.vue`、`iot.vue`、`quotation.vue`、`feeding.vue`、`serial-wip.vue`（均已双目录同步） | Batches 1–10 (`14dbb3c`)、Batch 11 (`dc99e9e`)；Wave 1 加固与 Batch 12 验收收尾中 |
+| **Batches 4–12 深化闭环（2026-12-28~29）** | eSOP/FAI（`a7e9s2o4p6f8`）、委外加工（`b8s3u5b7c9n1`）、采购 RFQ（`c9r4f6q8a2b3`）、替代料审批（`d2s5u8b3m6n9`）、巡检 SPC（`e3s6p9c4q7r2`）、IoT 设备接入与 OEE 对账（`f4i7o0t5d8e3`）、制造报价与毛利回看（`g5q8u1o6t9m4`）、机台扫码上料闭环（`h6f9e2d5c8a1`）、**单件 SN 过站与关键件一对一追溯（`i7s0n3w6k9p2`）** | `esop.vue`、`subcontract.vue`、`rfq.vue`、`substitute.vue`、`spc.vue`、`iot.vue`、`quotation.vue`、`feeding.vue`、`serial-wip.vue`（均已双目录同步） | 全部通过 435 项离线单测 + 11 套 MySQL 8 回滚 + 前端 9,498 模块构建，已提交并同步 Git |
 
 ---
 
@@ -157,26 +157,19 @@ cd F:\pythonProject\fastapi_best_architecture
      - 新增 3 张采集点/原始事件/OEE 对账表，实现字段映射、双时间戳原始载荷留痕、幂等重放、计数器重置/乱序/补发识别与设备计数 vs 人工报工差异核销（`docs/IOT_DEVICE_INGESTION_OEE_RECONCILIATION_PRD_V1.0.md`、`docs/sql/iot_device_ingestion_permissions.sql`），Alembic head 推进至 `f4i7o0t5d8e3`。
   13. **2026-12 路线图批次 10：制造报价、BOM/工艺成本估算与实际毛利回看（10/10 路线图全部完成）**：
      - 新增 2 张客户制造报价与数量阶梯表（与采购 RFQ 彻底分离），实现 BOM/工艺五项成本估算快照、修订升版、SoD 审批转销售订单及 `erp_kernel`/`WorkOrderCost` 实际毛利差异回看（`docs/MANUFACTURING_QUOTATION_MARGIN_PRD_V1.0.md`、`docs/sql/manufacturing_quotation_permissions.sql`），Alembic head 推进至 `g5q8u1o6t9m4`。
+  14. **2026-12 路线图批次 11 + 全仓 4-Agent 并行深度审查修复 + Wave 1 P2 加固**：
+     - 新增 3 张工位料槽/在机挂料/流水表并扩展 `mes_material_consumption.feeding_id`，实现 6 重扫码防错门禁、双卷 FIFO 自动扣料、`BACKFLUSH_OP` 自动联动与零双扣、换卷 `splice`、尾料 `unload`/`262`、跨工单 `262+261` 双单转挂、IoT 低料脉冲预警及主管 SoD 特批覆盖（`docs/SHOPFLOOR_MATERIAL_FEEDING_CONSUMPTION_PRD_V1.0.md`、`docs/sql/feeding_permissions.sql`），Alembic head 推进至 `h6f9e2d5c8a1`；
+     - 完成 4-Agent 独立全仓深度代码审查并闭环修复全部 P0/P1 及 Wave 1 P2 加固项（详见 `docs/FULL_REPO_CODE_REVIEW_REPORT_V1.0.md`），同时补齐 `docs/sql/legacy_plugin_permissions.sql`。
+  15. **2026-12 路线图批次 12：单件 SN 过站防跳站与关键件一对一装配绑定追溯**：
+     - 新增 3 张单件在制/过站流水/关键件绑定表（`docs/SHOPFLOOR_SERIAL_WIP_KEYPART_GENEALOGY_PRD_V1.0.md`、`docs/sql/serial_wip_permissions.sql`），实现 SN 批量赋码防超上限、严格按冻结工艺序防跳站/防重/幂等、关键件 1:1 SN 与批次效期/冻结门禁、同步 `TraceRelation`、不良 `NG_HOLD` 冻结/返工回流/换件历史留痕及下游 HU 反查，Alembic head 推进至 `i7s0n3w6k9p2`。
 
 ### 5.2 下一步接力优先级清单
 
-1. **【立即可做 · 版本固化与权限收尾】**
-   - 审核 F 盘工作区变更（排除 `backend/.env.example` 删除和 `scripts/__pycache__/`），将 Turn 110–123 的包装加固、箱托交付与 ECO 工程变更分批或整合提交并推送到 `origin/main`，触发刚配置的 GitHub Actions CI。
-   - 若使用非超级管理员账号测试 ECO，需执行 `docs/sql/engineering_change_permissions.sql` 并配置角色权限（注意业务规则强制提交人与审批人必须不同）。
-   - 拉起本机 Redis 服务，执行完整后端启动、真实登录态浏览器验收与全项目综合验收（同时排查 Turn 120 记录的旧 OTIF 脚本历史日期断言失败问题）。
+1. **【在线环境与权限导入验证】**
+   - 非超级管理员联调时，按 `docs/MES_ERP_DEPLOYMENT_CHECKLIST.md` 指引导入 `docs/sql/*.sql` 下的 11 份幂等权限脚本并配置角色授权。
+   - 拉起本机 Redis（`127.0.0.1:6379`），执行完整后端启动、在线路由权限扫描 `scripts/validate_route_permissions.py` 与浏览器端到端验收。
 
-2. **【紧接路线图 · 下一批已定功能】**
-   - **电子作业指导书（eSOP）+ 首件放行**（Turn 123 明确指定的下一批：图文指导书版本控制、工位逐步操作确认、首件检验批准后才允许正式开工）。
-
-3. **【GitHub 对标路线图剩余 6 项功能】**（详见 `docs/GITHUB_MES_ERP_BENCHMARK_ROADMAP_V1.0.md`）
-   - 委外加工闭环（发外协料、供应商保管库存、回厂检验、余料核销、加工费）
-   - 采购询价与比价（多家报价、价格/交期对比、定点审批、转 PO）
-   - 替代料审批与投料（替代关系、适用范围、缺料替代建议、实际用料追溯）
-   - 巡检与 SPC（定时采样、控制图、Cp/Cpk、失控规则联动 Andon/NCR）
-   - 设备与电子秤接入（自动采集、断线补发、防重、人工与设备数据对账）
-   - 制造报价与估算毛利（材料/工时/外协估价、报价版本、转订单、估算 vs 实际对比）
-
-4. **【既有技术债与体验补齐】**
-   - 双语业务字典第二期延续：剩余旧业务页面约 118 行硬编码提示及静态表单/标题文案待分批迁移。
-   - 并发与边界加固：包装 SN 真实多连接并发测试、财务月结关账并发保护、按物料配置“必须包装放行才可发货”门禁。
-   - 现场硬件/端到端实测：真实扫码枪、标签打印机出纸、弱网/离线扫码同步浏览器实测。
+2. **【细节增强与现场硬件联调】**
+   - 推进 `docs/FULL_REPO_CODE_REVIEW_REPORT_V1.0.md` 第 4 节剩余低风险细节项（`quality_service.py` 多处置顺序与多行 RMA 累退上限、`maintenance_service.py` 备件费用贷方科目、`finance_service.py` 预算并发锁/AR-AP 关账校验/盘点软删过滤）。
+   - 双语业务字典第二期延续：剩余旧业务页面硬编码提示及静态文案分批迁移。
+   - 现场硬件/并发实测：真实扫码枪、电子秤/PLC IoT 接入、标签打印机出纸、多连接高并发压测。

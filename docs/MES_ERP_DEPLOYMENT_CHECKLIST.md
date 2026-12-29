@@ -203,3 +203,51 @@ cd F:\pythonProject\fastapi_best_architecture
 
 预期输出 `MANUFACTURING_HAPPY_PATH_RUN_OK passed=True` 和
 `MANUFACTURING_HAPPY_PATH_ROLLBACK_OK`。
+
+---
+
+## 2026-12 增量迁移、权限 SQL 与 11 套新模块 MySQL 8 回滚验收（Batches 3–12 + `erp_kernel`）
+
+### 1. Alembic 增量升级（当前 Head：`i7s0n3w6k9p2`，已有库严禁执行 `fba init`）
+
+```powershell
+cd F:\pythonProject\fastapi_best_architecture
+.\.venv\Scripts\fba.exe alembic current
+.\.venv\Scripts\fba.exe alembic upgrade --revision head
+.\.venv\Scripts\python.exe scripts\validate_migration_head.py
+```
+
+### 2. 非超级管理员 RBAC 增量权限 SQL（均幂等，可重复导入）
+
+按需在目标 MySQL 8 数据库（`fba`）导入 `docs/sql/` 下的增量权限脚本，并在系统角色管理中勾选对应按钮权限：
+
+- `docs/sql/legacy_plugin_permissions.sql`（补齐 `packaging` ×5、`workforce` ×2、`inventory` ×2 既有按钮权限）
+- `docs/sql/engineering_change_permissions.sql`（批次 3：ECO 工程变更）
+- `docs/sql/esop_fai_permissions.sql`（批次 4：eSOP 电子作业指导书与首件放行 FAI）
+- `docs/sql/subcontracting_permissions.sql`（批次 5：委外加工闭环）
+- `docs/sql/rfq_permissions.sql`（批次 6：采购询比价 RFQ 与比价定点）
+- `docs/sql/substitute_material_permissions.sql`（批次 7：替代料审批与实际投料追溯）
+- `docs/sql/spc_ipqc_permissions.sql`（批次 8：巡检控制计划与 SPC）
+- `docs/sql/iot_device_ingestion_permissions.sql`（批次 9：设备与电子秤数据接入及 OEE 对账）
+- `docs/sql/manufacturing_quotation_permissions.sql`（批次 10：客户制造报价与实际毛利回看）
+- `docs/sql/feeding_permissions.sql`（批次 11：工位/机台扫码上料防错与 FIFO 自动消耗闭环）
+- `docs/sql/serial_wip_permissions.sql`（批次 12：单件 SN 过站防跳站与关键件一对一装配追溯）
+
+### 3. 单账本内核与 Batches 4–12 真实 MySQL 8 事务回滚验收（零脏数据残留）
+
+```powershell
+cd F:\pythonProject\fastapi_best_architecture
+.\.venv\Scripts\python.exe scripts\validate_erp_kernel_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_unified_closed_loop_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_esop_fai_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_subcontracting_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_rfq_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_substitute_material_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_spc_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_iot_device_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_manufacturing_quotation_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_material_feeding_mysql.py
+.\.venv\Scripts\python.exe scripts\validate_serial_wip_mysql.py
+```
+
+每条脚本均在真实 MySQL 8 事务内执行完整业务闭环断言后主动回滚，预期输出对应 `*_MYSQL_OK` 与 `*_MYSQL_ROLLBACK_OK`。

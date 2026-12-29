@@ -41,11 +41,11 @@ flowchart TB
 | 业务域 | 核心插件 / 能力 |
 | --- | --- |
 | **统一单账本内核** | `erp_kernel`：移动类型引擎、混合领料/倒冲与欠料补冲、边角料 `531` 回收、零在制结案、往来月结对账/三单匹配/`2202` 暂估核销/账龄、遗留单据幂等桥接、三大报表与月结 5 项体检及 `4103` 自动结转 |
-| **基础主数据与工程** | `warehouse`、`material`、`supplier`、`customer`、`equipment`、`bom`、`routing`、`operation_material`、ECO 工程变更、批次/SN 追溯（`trace`） |
-| **计划与供应链** | `sales`（SO / ATP-CTP / OTIF / 箱托交付）、`planning`（MPS / MRP）、`purchasing`（PO / 收货 / 采购 OTIF）、`inventory`（余额 / 补货 / 效期 FEFO / 召回） |
-| **制造与车间执行** | `production`（工单 / 报工 / 包装 / 返包）、`scheduling`（APS 有限产能排程 / 车间终端 / 人员资质准入）、Andon 异常 |
-| **质量与售后** | `quality`：IQC/IPQC/FQC 门禁、NCR/MRB、返工联动、CAPA/8D、客诉 RMA、售后执行、SLA 驾驶舱、SQM 与 PPAP/AVL |
-| **设备、模具与绩效** | `maintenance`（点检保养报修/停机/备件成本）、模具全生命周期、`performance`（OEE / MTBF / MTTR） |
+| **基础主数据与工程** | `warehouse`、`material`、`supplier`、`customer`、`equipment`、`bom`（含单向替代料审批与工单冻结）、`routing`、`operation_material`、ECO 工程变更、批次/SN 追溯（`trace`） |
+| **计划与供应链** | `sales`（制造报价与实际毛利回看 / SO / ATP-CTP / OTIF / 箱托交付）、`planning`（MPS / MRP / 替代料缺料缓解）、`purchasing`（询比价 RFQ 定点 / PO / 收货 / 采购 OTIF / 委外加工闭环）、`inventory`（余额 / 补货 / 效期 FEFO / 召回） |
+| **制造与车间执行** | `production`（工单 / eSOP 与首件放行 FAI / 工位机台扫码上料 6 重防错与 FIFO 自动扣料 / 单件 SN 过站防跳站与关键件 1:1 装配追溯 / 报工 / 包装 / 返包）、`scheduling`（APS 有限产能排程 / 车间终端 / 人员资质准入）、Andon 异常 |
+| **质量与售后** | `quality`：IQC/IPQC/FQC 门禁、巡检控制计划与 Shewhart SPC（Cp/Cpk + 失控自动触发 Andon）、NCR/MRB、返工联动、CAPA/8D、客诉 RMA、售后执行、SLA 驾驶舱、SQM 与 PPAP/AVL |
+| **设备、模具与绩效** | `maintenance`（点检保养报修/停机/备件成本）、模具全生命周期、`equipment/iot`（设备与电子秤原始事件接入、幂等重放与 OEE 人工对账）、`performance`（OEE / MTBF / MTTR） |
 | **成本、财务与治理** | `costing`（成本与毛利）、`finance`（AR/AP/三单匹配/银行对账/月结/税务/现金流/预算/固定资产与离线盘点）、统一预警中心与双语字典 |
 
 ---
@@ -108,8 +108,10 @@ pnpm -F @vben/web-antdv-next run build
 
 ## 文档导航
 
-- **[docs/README.md](docs/README.md)**：全部 52 份 PRD 与验收文档分类总目录
+- **[docs/README.md](docs/README.md)**：全部 63 份架构、PRD、审查与验收文档分类总目录
 - **[docs/ERP_KERNEL_UNIFIED_LEDGER_PRD_V1.0.md](docs/ERP_KERNEL_UNIFIED_LEDGER_PRD_V1.0.md)**：`erp_kernel` 统一单账本内核 PRD（含四阶段能力、18 张表、API 与验收边界）
+- **[docs/GLOBAL_ROADMAP_EXECUTION_SUMMARY_V1.0.md](docs/GLOBAL_ROADMAP_EXECUTION_SUMMARY_V1.0.md)**：Batches 1–12 + 单账本内核全局实施总览与验收台账
+- **[docs/FULL_REPO_CODE_REVIEW_REPORT_V1.0.md](docs/FULL_REPO_CODE_REVIEW_REPORT_V1.0.md)**：全仓 4-Agent 并行深度代码审查与 P0/P1/P2 修复闭环报告
 - **[docs/PRD_IMPLEMENTATION_ACCEPTANCE_MATRIX_V1.0.md](docs/PRD_IMPLEMENTATION_ACCEPTANCE_MATRIX_V1.0.md)**：PRD 实现与验收矩阵
 - **[CODEX_HANDOFF.md](CODEX_HANDOFF.md)**：项目完整演进历史、踩坑记录与交接说明
 
