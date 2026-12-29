@@ -29,3 +29,7 @@ tags = "MES eSOP and first article inspection"
 [api.feeding]
 prefix = "/feeding"
 tags = "MES shopfloor material feeding"
+
+[api.serial_wip]
+prefix = "/serial-wip"
+tags = "MES serial WIP and keypart genealogy"

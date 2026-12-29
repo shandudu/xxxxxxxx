@@ -400,6 +400,11 @@ class RfqService:
         rfq = await RfqService._require_rfq(db, rfq_id, lock=True)
         if _enum_val(rfq.status) not in (RfqStatus.OPEN.value, RfqStatus.EVALUATING.value):
             raise errors.ConflictError(msg='RFQ_NOT_OPEN_FOR_QUOTATION')
+        deadline = _as_aware(rfq.deadline_at) if rfq.deadline_at else None
+        if deadline is not None and deadline < timezone.now():
+            raise errors.ConflictError(msg='RFQ_DEADLINE_PASSED')
+        if obj.currency.upper() == rfq.base_currency.upper() and _q6(obj.exchange_rate) != Decimal('1.000000'):
+            raise errors.RequestError(msg='RFQ_BASE_CURRENCY_RATE_INVALID')
         supplier = await db.scalar(
             select(Supplier).where(Supplier.id == obj.supplier_id, Supplier.deleted == 0)
         )
@@ -468,6 +473,8 @@ class RfqService:
         for item in obj.lines:
             rline = rfq_lines[item.rfq_line_id]
             quote_unit_id = item.quote_unit_id or rline.unit_id
+            if quote_unit_id == rline.unit_id and _q6(item.unit_conversion_factor) != Decimal('1.000000'):
+                raise errors.RequestError(msg='RFQ_SAME_UNIT_FACTOR_INVALID')
             unit = await db.scalar(
                 select(UnitOfMeasure).where(UnitOfMeasure.id == quote_unit_id, UnitOfMeasure.deleted == 0)
             )

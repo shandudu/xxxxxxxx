@@ -20,6 +20,7 @@ import { $t } from '#/locales';
 import EngineeringPanel from './engineering.vue';
 import EsopPanel from './esop.vue';
 import FeedingPanel from './feeding.vue';
+import SerialWipPanel from './serial-wip.vue';
 import { getMaterialOptionsApi } from '../../material/api';
 import { getWarehouseListApi, getWarehouseTreeApi } from '../../warehouse/api';
 import {
@@ -422,6 +423,7 @@ onMounted(async () => {
     <a-tab-pane key="eco" :tab="$t('production.eco.title')"><EngineeringPanel /></a-tab-pane>
     <a-tab-pane key="esop" :tab="$t('production.esop.title')"><EsopPanel /></a-tab-pane>
     <a-tab-pane key="feeding" :tab="$t('production.feeding.title')"><FeedingPanel /></a-tab-pane>
+    <a-tab-pane key="serialWip" :tab="$t('production.serialWip.title')"><SerialWipPanel /></a-tab-pane>
   </a-tabs>
   </Page>
 </template>

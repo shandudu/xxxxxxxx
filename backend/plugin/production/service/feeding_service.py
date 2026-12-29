@@ -48,6 +48,7 @@ from backend.plugin.production.schema.feeding import (
     FeedingPrecheckResult,
     FeedingTransactionDetail,
     LoadFeedingInput,
+    OverrideFeedingShortageInput,
     SpliceFeedingInput,
     StationFeedingDetail,
     TransferFeedingInput,
@@ -650,9 +651,15 @@ class FeedingService:
             raise errors.ConflictError(msg='FEEDING_SLOT_OCCUPIED')
         will_queue = bool(existing_active)
 
-        # Gate 6: Duplicate carrier barcode guard
+        # Gate 6: Duplicate carrier barcode guard (serialize concurrent cross-slot mounts via material row lock)
         barcode = obj.carrier_barcode.strip().upper() if obj.carrier_barcode and obj.carrier_barcode.strip() else None
         if barcode:
+            if lock:
+                await db.scalar(
+                    select(Material.id)
+                    .where(Material.id == obj.material_id, Material.deleted == 0)
+                    .with_for_update()
+                )
             dup_bc_stmt = select(StationMaterialFeeding.id).where(
                 StationMaterialFeeding.carrier_barcode == barcode,
                 StationMaterialFeeding.status.in_([StationFeedingStatus.ACTIVE, StationFeedingStatus.QUEUED]),
@@ -1013,6 +1020,53 @@ class FeedingService:
         await db.flush()
         if after == 0:
             await FeedingService._promote_next_queued(db, feeding.feeder_slot_id)
+        return await FeedingService._feeding_detail(db, feeding)
+
+    @staticmethod
+    async def override_shortage(
+        db: AsyncSession, feeding_id: int, obj: OverrideFeedingShortageInput
+    ) -> StationFeedingDetail:
+        """Supervisor SoD override switching slot shortage_policy with immutable audit trail."""
+        reason = obj.reason_code.strip().upper()
+        if len(reason) < 3:
+            raise errors.RequestError(msg='FEEDING_OVERRIDE_REASON_REQUIRED')
+        feeding = await db.scalar(
+            select(StationMaterialFeeding)
+            .where(StationMaterialFeeding.id == feeding_id, StationMaterialFeeding.deleted == 0)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if not feeding:
+            raise errors.NotFoundError(msg='FEEDING_NOT_FOUND')
+        op_id = FeedingService._operator_id()
+        if op_id is not None and feeding.loaded_by is not None and op_id == feeding.loaded_by:
+            raise errors.ConflictError(msg='FEEDING_OVERRIDE_SOD_VIOLATION')
+        slot = await db.scalar(
+            select(WorkstationFeederSlot)
+            .where(WorkstationFeederSlot.id == feeding.feeder_slot_id, WorkstationFeederSlot.deleted == 0)
+            .with_for_update()
+        )
+        if not slot:
+            raise errors.NotFoundError(msg='FEEDER_SLOT_NOT_FOUND')
+        prev_policy = str(getattr(slot.shortage_policy, 'value', slot.shortage_policy))
+        slot.shortage_policy = obj.temporary_policy
+        now = timezone.now()
+        db.add(
+            FeedingTransaction(
+                tx_no=FeedingService._doc_no('FTX'),
+                feeding_id=feeding.id,
+                tx_type=FeedingTxType.MANUAL_ADJUST,
+                quantity_delta=ZERO,
+                before_remaining=_q6(feeding.remaining_quantity),
+                after_remaining=_q6(feeding.remaining_quantity),
+                idempotency_key=f'OVERRIDE:{feeding.id}:{uuid4().hex[:10]}',
+                occurred_at=now,
+                reason_code=f'OVERRIDE:{reason}'[:60],
+                operator_id=op_id,
+                remark=obj.remark or f'Policy {prev_policy} -> {getattr(obj.temporary_policy, "value", obj.temporary_policy)}',
+            )
+        )
+        await db.flush()
         return await FeedingService._feeding_detail(db, feeding)
 
     @staticmethod

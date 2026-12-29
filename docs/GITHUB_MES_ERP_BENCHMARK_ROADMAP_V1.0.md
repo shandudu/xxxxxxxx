@@ -181,5 +181,6 @@ MRP、ATP/CTP、OTIF、NCR/CAPA、供应商准入/评分、资产折旧、设备
 - 批次 9（2026-12-29）：[设备与电子秤数据接入、生产事件与 OEE 对账](IOT_DEVICE_INGESTION_OEE_RECONCILIATION_PRD_V1.0.md)，含采集点映射、双时间戳原始事件留痕、严格幂等/重放、计数器重置/乱序/补发识别及设备计数 vs 人工报工对账；Alembic head=`f4i7o0t5d8e3`。
 - 批次 10（2026-12-29）：[制造报价、BOM/工艺成本估算与实际毛利回看](MANUFACTURING_QUOTATION_MARGIN_PRD_V1.0.md)，含独立客户制造报价版本、BOM/工艺五项成本估算快照、数量阶梯、SoD 审批转销售订单及实际毛利回看；Alembic head=`g5q8u1o6t9m4`。
 - 批次 11（2026-12-29）：[工位/机台扫码上料、工序级 BOM 防错与报工自动消耗闭环](SHOPFLOOR_MATERIAL_FEEDING_CONSUMPTION_PRD_V1.0.md)（Phase 1+2 全量落地），含料槽配置、在机料位池、不可变流水、6 重扫码防错门禁、FIFO 跨卷自动扣料、`BACKFLUSH_OP` 自动联动与零双扣、换卷接续、尾料 `262` 退料、跨工单 `262+261` 双单转挂及 IoT 低料脉冲预警；Alembic head=`h6f9e2d5c8a1`。
+- 批次 12（2026-12-29）：[单件 SN 序列号过站防跳站与关键件一对一装配绑定追溯](SHOPFLOOR_SERIAL_WIP_KEYPART_GENEALOGY_PRD_V1.0.md)，含 3 张新表、防跳站/防重/幂等、关键件一对一 SN 与批次门禁、`TraceRelation` 谱系同步、NG 冻结/返工回流/换件留痕及 HU 反向穿透；Alembic head=`i7s0n3w6k9p2`。
 
-全部十一批对标路线图模块（A–I + 统一单账本内核 + 机台扫码上料闭环）均已完成本地代码实现与验证；现场扫码、物理设备实机联调与在线 Redis 权限扫描待拉起生产依赖后执行。
+全部十二批对标路线图模块（A–I + 统一单账本内核 + 机台扫码上料闭环 + 单件 SN 过站与关键件谱系）均已完成本地代码实现与验证；现场扫码、物理设备实机联调与在线 Redis 权限扫描待拉起生产依赖后执行。

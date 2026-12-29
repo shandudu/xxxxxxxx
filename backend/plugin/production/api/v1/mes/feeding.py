@@ -15,6 +15,7 @@ from backend.plugin.production.schema.feeding import (
     FeedingPrecheckResult,
     FeedingTransactionDetail,
     LoadFeedingInput,
+    OverrideFeedingShortageInput,
     SpliceFeedingInput,
     StationFeedingDetail,
     TransferFeedingInput,
@@ -95,6 +96,15 @@ async def adjust_feeding(
     obj: AdjustFeedingInput,
 ) -> ResponseSchemaModel[StationFeedingDetail]:
     return response_base.success(data=await service.adjust(db, feeding_id, obj))
+
+
+@router.post('/{feeding_id}/override-shortage', dependencies=_perm('override'))
+async def override_feeding_shortage(
+    db: CurrentSessionTransaction,
+    feeding_id: Annotated[int, Path(ge=1)],
+    obj: OverrideFeedingShortageInput,
+) -> ResponseSchemaModel[StationFeedingDetail]:
+    return response_base.success(data=await service.override_shortage(db, feeding_id, obj))
 
 
 @router.post('/{feeding_id}/transfer', dependencies=_perm('unload'))

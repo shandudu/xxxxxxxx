@@ -1,5 +1,7 @@
 # PRD 实现与验收矩阵 V1.0
 
+新增：[单件 SN 序列号过站防跳站与关键件一对一装配绑定追溯 PRD](SHOPFLOOR_SERIAL_WIP_KEYPART_GENEALOGY_PRD_V1.0.md)。2026-12-29 批次 12：3 张新表（`mes_wip_serial_unit` / `mes_wip_serial_pass_log` / `mes_wip_keypart_binding`）、严格按序锁站防跳站防重、关键件一对一 SN 与批次门禁、`TraceRelation` 谱系同步、NG 冻结/返工回流/换件留痕及 HU 反向穿透；Alembic head=`i7s0n3w6k9p2`。
+
 新增：[工位/机台扫码上料、工序级 BOM 防错与报工自动消耗闭环 PRD](SHOPFLOOR_MATERIAL_FEEDING_CONSUMPTION_PRD_V1.0.md)。2026-12-29 批次 11（Phase 1+2 全量落地）：3 张新表 + `mes_material_consumption.feeding_id`、6 重防错门禁、FIFO 跨卷自动扣料、`BACKFLUSH_OP` 工序报工自动联动与 `report_completion` 零双扣、换卷 `splice`、尾料 `unload`/`262`、跨工单转挂 `262+261` 双单闭环、IoT 低料脉冲 Andon 预警；Alembic head=`h6f9e2d5c8a1`。
 
 新增：[制造报价、BOM/工艺成本估算与实际毛利回看 PRD](MANUFACTURING_QUOTATION_MARGIN_PRD_V1.0.md)。2026-12-29 批次 10（路线图全部 10 批收官）：独立客户制造报价版本、料/工/费/外协/模具摊销快照、数量阶梯、SoD 审批转销售订单及实际毛利回看；Alembic head=`g5q8u1o6t9m4`。
@@ -42,6 +44,7 @@
 
 | 编号 | PRD / 验收规则 | 实现入口 | 测试证据 | 状态与边界 |
 | --- | --- | --- | --- | --- |
+| ACC-SNWIP-01..04 | 单件 SN 过站与关键件一对一追溯：赋码上限防重、防跳站/防重/幂等、关键件必绑与一对一防重、`TraceRelation` 同步、NG 冻结/返工回流/换件留痕及下游 HU 反查 | `backend/plugin/production/service/serial_wip_service.py`、`api/v1/mes/serial_wip.py`、`frontend/apps/web-antdv-next/src/plugins/production/views/serial-wip.vue` | `backend/tests/plugin/production/test_serial_wip_genealogy.py`、`scripts/validate_serial_wip_mysql.py` | 2026-12-29 本地离线 + MySQL 8 事务回滚 + 迁移往返 + 前端构建验证；权限 SQL `docs/sql/serial_wip_permissions.sql` |
 | ACC-FEED-01..05 | 工位/机台扫码上料闭环：6 重防错门禁、双卷 FIFO 自动扣料、`LINE_SIDE_STOCK` 与 `BACKFLUSH_OP` 联动零双扣、替代料折算、换卷/卸料 `262`/跨工单 `262+261` 双单转挂、IoT 低料脉冲预警 | `backend/plugin/production/service/feeding_service.py`、`api/v1/mes/feeding.py`、`frontend/apps/web-antdv-next/src/plugins/production/views/feeding.vue` | `backend/tests/plugin/production/test_material_feeding.py`、`scripts/validate_material_feeding_mysql.py` | 2026-12-29 本地实现，待终审回归验收；权限 SQL `docs/sql/feeding_permissions.sql` |
 | ACC-QUOTE-01 | 制造报价与实际毛利回看：独立客户报价版本、BOM/工艺五项成本快照、数量阶梯自动匹配转 SO、SoD 审批与实际成本/毛利率偏差回看 | `backend/plugin/sales/service/quotation_service.py`、`api/v1/erp/quotation.py`、`frontend/apps/web-antdv-next/src/plugins/sales/views/quotation.vue` | `backend/tests/plugin/sales/test_manufacturing_quotation.py`、`scripts/validate_manufacturing_quotation_mysql.py` | 2026-12-29 本地离线 + MySQL 8 事务回滚 + 迁移往返 + 前端构建通过；待在线 Redis 启动后补权限 SQL |
 | ACC-IOT-01 | 设备/电子秤接入与 OEE 对账：四要素原始留痕、严格幂等与重放、累计计数器重置/乱序/补发识别、设备计数与人工报工分离对账 | `backend/plugin/equipment/service/iot_service.py`、`api/v1/mes/iot.py`、`frontend/apps/web-antdv-next/src/plugins/equipment/views/iot.vue` | `backend/tests/plugin/equipment/test_iot_device.py`、`scripts/validate_iot_device_mysql.py` | 2026-12-29 本地离线 + MySQL 8 事务回滚 + 迁移往返 + 前端构建通过；物理设备联调待现场验收 |
@@ -102,6 +105,7 @@
 | [PRODUCTION_ANDON_DISPATCH_PRD_V1.0.md](PRODUCTION_ANDON_DISPATCH_PRD_V1.0.md) | 待逐项核对 | 补需求编号、代码入口、异常及跨模块验收 |
 | [PRODUCTION_COST_ACCOUNTING_MARGIN_PRD_V1.0.md](PRODUCTION_COST_ACCOUNTING_MARGIN_PRD_V1.0.md) | 待逐项核对 | 补需求编号、代码入口、异常及跨模块验收 |
 | [SHOPFLOOR_MATERIAL_FEEDING_CONSUMPTION_PRD_V1.0.md](SHOPFLOOR_MATERIAL_FEEDING_CONSUMPTION_PRD_V1.0.md) | 部分验证 | 见 ACC-FEED-01..05；权限 SQL 与现场扫码实机待验证 |
+| [SHOPFLOOR_SERIAL_WIP_KEYPART_GENEALOGY_PRD_V1.0.md](SHOPFLOOR_SERIAL_WIP_KEYPART_GENEALOGY_PRD_V1.0.md) | 部分验证 | 见 ACC-SNWIP-01..04；权限 SQL 与现场扫码实机待验证 |
 | [PURCHASE_RECEIPT_FIXED_ASSET_MATCHING_PRD_V1.0.md](PURCHASE_RECEIPT_FIXED_ASSET_MATCHING_PRD_V1.0.md) | 待逐项核对 | 补需求编号、代码入口、异常及跨模块验收 |
 | [PURCHASING_RFQ_QUOTATION_PRD_V1.0.md](PURCHASING_RFQ_QUOTATION_PRD_V1.0.md) | 部分验证 | 见 ACC-RFQ-01；权限 SQL 与真实浏览器实测待执行 |
 | [QUALITY_AFTER_SALES_OPERATION_DASHBOARD_PRD_V1.0.md](QUALITY_AFTER_SALES_OPERATION_DASHBOARD_PRD_V1.0.md) | 待逐项核对 | 补需求编号、代码入口、异常及跨模块验收 |

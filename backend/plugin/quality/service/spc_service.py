@@ -258,6 +258,12 @@ class SpcService:
             rules.append('WE1_BEYOND_LCL_X')
         if stats['ucl_r'] is not None and rv > Decimal(str(stats['ucl_r'])):
             rules.append('WE1_BEYOND_UCL_R')
+        if (
+            stats.get('lcl_r') is not None
+            and Decimal(str(stats['lcl_r'])) > Decimal('0')
+            and rv < Decimal(str(stats['lcl_r']))
+        ):
+            rules.append('WE1_BEYOND_LCL_R')
 
         # Western Electric Rule 4: 8 consecutive points strictly on same side of CL
         if len(subgroups) >= 8 and stats['cl_x'] is not None:
@@ -335,6 +341,21 @@ class SpcService:
         await db.flush()
 
         all_sgs = [*prior, sg]
+        # Evaluate current subgroup against prior limits (when unlocked & enough prior subgroups exist)
+        # so an extreme outlier spike cannot widen its own UCL and mask itself.
+        eval_stats = None
+        if not plan.limits_locked and len(prior) >= plan.min_subgroups_for_capability:
+            prior_vals = list(
+                (
+                    await db.scalars(
+                        select(SpcSampleReading.measured_value).where(
+                            SpcSampleReading.subgroup_id.in_([s.id for s in prior]),
+                            SpcSampleReading.deleted == 0,
+                        )
+                    )
+                ).all()
+            )
+            eval_stats = SpcService._compute_stats(plan, prior, [Decimal(str(x)) for x in prior_vals])
         all_reading_vals = list(
             (
                 await db.scalars(
@@ -346,34 +367,67 @@ class SpcService:
             ).all()
         )
         stats = SpcService._compute_stats(plan, all_sgs, [Decimal(str(x)) for x in all_reading_vals])
+        violated = SpcService._evaluate_subgroup_rules(plan, all_sgs, sg, eval_stats or stats)
         if not plan.limits_locked and len(all_sgs) >= plan.min_subgroups_for_capability:
             plan.ucl_x, plan.cl_x, plan.lcl_x = stats['ucl_x'], stats['cl_x'], stats['lcl_x']
             plan.ucl_r, plan.cl_r, plan.lcl_r = stats['ucl_r'], stats['cl_r'], stats['lcl_r']
             plan.sigma_within, plan.sigma_overall = stats['sigma_within'], stats['sigma_overall']
-
-        violated = SpcService._evaluate_subgroup_rules(plan, all_sgs, sg, stats)
         if violated:
             sg.ooc_status = 'OUT_OF_CONTROL'
             sg.violated_rules = ','.join(violated)
             andon_id: int | None = None
             if plan.auto_trigger_andon:
-                from backend.plugin.production.enums import AndonEventType, AndonPriority
-                from backend.plugin.production.schema.production import CreateAndonEvent
-                from backend.plugin.production.service.andon_service import andon_service
+                try:
+                    from backend.plugin.production.enums import AndonEventType, AndonPriority, AndonStatus
+                    from backend.plugin.production.model.andon import ProductionAndonEvent
+                    from backend.plugin.production.schema.production import CreateAndonEvent
+                    from backend.plugin.production.service.andon_service import andon_service
 
-                andon = await andon_service.create(
-                    db,
-                    CreateAndonEvent(
-                        event_type=AndonEventType.QUALITY,
-                        title=f'SPC 异常告警: {plan.plan_code} #{sg.subgroup_no} ({sg.violated_rules})',
-                        description=f'特性 {plan.characteristic_name} 子组 #{sg.subgroup_no} Xbar={sg.x_bar}, R={sg.r_value}, 触发规则: {sg.violated_rules}',
-                        priority=AndonPriority.HIGH,
-                        work_order_id=sg.work_order_id,
-                        equipment_id=sg.equipment_id,
-                        material_id=plan.material_id,
-                    ),
-                )
-                andon_id = andon.id
+                    existing_andon_id = await db.scalar(
+                        select(ProductionAndonEvent.id).where(
+                            ProductionAndonEvent.event_type == AndonEventType.QUALITY,
+                            ProductionAndonEvent.work_order_id == sg.work_order_id,
+                            ProductionAndonEvent.equipment_id == sg.equipment_id,
+                            ProductionAndonEvent.material_id == plan.material_id,
+                            ProductionAndonEvent.status.in_(
+                                [AndonStatus.OPEN, AndonStatus.ACKNOWLEDGED, AndonStatus.IN_PROGRESS]
+                            ),
+                            ProductionAndonEvent.deleted == 0,
+                        )
+                    )
+                    if existing_andon_id:
+                        andon_id = int(existing_andon_id)
+                    elif hasattr(db, 'begin_nested'):
+                        async with db.begin_nested():
+                            andon = await andon_service.create(
+                                db,
+                                CreateAndonEvent(
+                                    event_type=AndonEventType.QUALITY,
+                                    title=f'SPC 异常告警: {plan.plan_code} #{sg.subgroup_no} ({sg.violated_rules})',
+                                    description=f'特性 {plan.characteristic_name} 子组 #{sg.subgroup_no} Xbar={sg.x_bar}, R={sg.r_value}, 触发规则: {sg.violated_rules}',
+                                    priority=AndonPriority.HIGH,
+                                    work_order_id=sg.work_order_id,
+                                    equipment_id=sg.equipment_id,
+                                    material_id=plan.material_id,
+                                ),
+                            )
+                            andon_id = andon.id
+                    else:
+                        andon = await andon_service.create(
+                            db,
+                            CreateAndonEvent(
+                                event_type=AndonEventType.QUALITY,
+                                title=f'SPC 异常告警: {plan.plan_code} #{sg.subgroup_no} ({sg.violated_rules})',
+                                description=f'特性 {plan.characteristic_name} 子组 #{sg.subgroup_no} Xbar={sg.x_bar}, R={sg.r_value}, 触发规则: {sg.violated_rules}',
+                                priority=AndonPriority.HIGH,
+                                work_order_id=sg.work_order_id,
+                                equipment_id=sg.equipment_id,
+                                material_id=plan.material_id,
+                            ),
+                        )
+                        andon_id = andon.id
+                except Exception:
+                    pass
             db.add(
                 SpcAlert(
                     alert_no=SpcService._doc_no('SPCA'),

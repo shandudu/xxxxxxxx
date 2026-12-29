@@ -474,7 +474,15 @@ class MoldService:
             MoldCostLedger.mold_id == mold.id, MoldCostLedger.deleted == 0
         ))).all()
         totals = {kind: sum((row.amount for row in rows if row.cost_type == kind), Decimal('0')) for kind in MoldCostType}
-        total = sum((row.amount for row in rows), Decimal('0'))
+        # Salvage residual value (SCRAP) reduces net lifecycle cost instead of inflating it.
+        total = max(
+            Decimal('0'),
+            totals[MoldCostType.ACQUISITION]
+            + totals[MoldCostType.MAINTENANCE]
+            + totals[MoldCostType.REPAIR]
+            + totals[MoldCostType.MODIFICATION]
+            - totals[MoldCostType.SCRAP],
+        )
         return MoldCostAnalysis(
             mold_id=mold.id, acquisition_cost=totals[MoldCostType.ACQUISITION],
             maintenance_cost=totals[MoldCostType.MAINTENANCE], repair_cost=totals[MoldCostType.REPAIR],

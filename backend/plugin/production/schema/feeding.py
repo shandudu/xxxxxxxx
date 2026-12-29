@@ -221,3 +221,9 @@ class TransferFeedingResult(SchemaBase):
     target_feeding: StationFeedingDetail
     return_no: str | None = None
     issue_no: str | None = None
+
+
+class OverrideFeedingShortageInput(SchemaBase):
+    reason_code: str = Field(min_length=3, max_length=60)
+    temporary_policy: FeedingShortagePolicy = FeedingShortagePolicy.BACKLOG
+    remark: str | None = Field(default=None, max_length=2000)

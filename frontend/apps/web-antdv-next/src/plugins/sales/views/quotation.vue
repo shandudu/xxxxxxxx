@@ -225,6 +225,7 @@ onMounted(loadAll);
           <a-space>
             <a-button v-if="record.status === 'DRAFT' || record.status === 'REJECTED'" size="small" type="link" @click.stop="handleSubmit(record as ManufacturingQuotation)">提交</a-button>
             <a-button v-if="record.status === 'SUBMITTED'" size="small" type="link" @click.stop="handleApprove(record as ManufacturingQuotation, true)">批准</a-button>
+            <a-button v-if="record.status === 'SUBMITTED'" size="small" type="link" danger @click.stop="handleApprove(record as ManufacturingQuotation, false)">驳回</a-button>
             <a-button v-if="record.status === 'APPROVED'" size="small" type="link" @click.stop="openConvert(record as ManufacturingQuotation)">转 SO</a-button>
             <a-button size="small" type="link" @click.stop="openCreate(record as ManufacturingQuotation)">升版修订</a-button>
           </a-space>

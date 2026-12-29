@@ -160,5 +160,8 @@
   },
   "feeding": {
     "title": "机台扫码上料"
+  },
+  "serialWip": {
+    "title": "单件 SN 过站与追溯"
   }
 }

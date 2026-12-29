@@ -360,7 +360,7 @@ onMounted(loadAll);
     </div>
 
     <a-card size="small" title="供应商保管库存台账（企业自有资产 · 实时守恒）">
-      <a-table :data-source="vendorStock" row-key="order_no" size="small" :pagination="{ pageSize: 8 }">
+      <a-table :data-source="vendorStock" :row-key="(r: VendorHeldStockRow) => `${r.subcontract_order_id}-${r.material_code}`" size="small" :pagination="{ pageSize: 8 }">
         <a-table-column title="委外单号" data-index="order_no" />
         <a-table-column title="供应商" data-index="supplier_name" />
         <a-table-column title="物料" data-index="material_name" />

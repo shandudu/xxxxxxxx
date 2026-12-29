@@ -16,6 +16,11 @@ from backend.plugin.production.model.feeding import (
     StationMaterialFeeding,
     WorkstationFeederSlot,
 )
+from backend.plugin.production.model.serial_wip import (
+    WipKeypartBinding,
+    WipSerialPassLog,
+    WipSerialUnit,
+)
 from backend.plugin.production.model.packaging import (
     PackagingHandlingUnit, PackagingHandlingUnitContent, PackagingInspection,
     PackagingLabelPrint, PackagingSpecification, PackagingTask, PackagingWeightRecord, PackagingRework, PackagingPalletOperation,
@@ -25,6 +30,7 @@ __all__ = [
     'EngineeringPolicy', 'EngineeringChange', 'EngineeringAction', 'EngineeringImpact',
     'EsopDocument', 'WorkOrderOperationEsop', 'EsopConfirmation', 'FirstArticleInspection',
     'WorkstationFeederSlot', 'StationMaterialFeeding', 'FeedingTransaction',
+    'WipSerialUnit', 'WipSerialPassLog', 'WipKeypartBinding',
     'MaterialIssue', 'MaterialIssueLine', 'MaterialReturn', 'MaterialReturnLine', 'ProductionReport',
     'WorkOrder', 'WorkOrderMaterialRequirement', 'WorkOrderOperation',
     'MaterialConsumption', 'ProductionExecution',

@@ -558,7 +558,11 @@ class PerformanceService:
             ),
             Decimal('0'),
         )
-        mtbf = quantize(operating_minutes / Decimal(failure_count)) if failure_count else None
+        lane_operating_minutes = sum(
+            (Decimal(row.operating_minutes) / Decimal(max(row.parallel_capacity, 1)) for row in rows),
+            Decimal('0'),
+        )
+        mtbf = quantize(lane_operating_minutes / Decimal(failure_count)) if failure_count else None
         mttr = quantize(failure_minutes / Decimal(failure_count)) if failure_count else None
         target_oee = (
             quantize(

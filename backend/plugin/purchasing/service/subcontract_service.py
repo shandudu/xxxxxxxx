@@ -287,6 +287,9 @@ class SubcontractService:
             return await SubcontractService._order_detail(db, order)
         if _enum_val(order.status) != SubcontractOrderStatus.DRAFT.value:
             raise errors.ConflictError(msg='SUBCONTRACT_ORDER_NOT_DRAFT')
+        from backend.plugin.purchasing.service.purchasing_service import purchasing_service
+
+        await purchasing_service._require_supplier(db, order.supplier_id)
         order.status = SubcontractOrderStatus.CONFIRMED
         await db.flush()
         from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
@@ -304,6 +307,10 @@ class SubcontractService:
         )
         if not order:
             raise errors.NotFoundError(msg='SUBCONTRACT_ORDER_NOT_FOUND')
+        if _enum_val(order.status) == SubcontractOrderStatus.COMPLETED.value:
+            raise errors.ConflictError(msg='SUBCONTRACT_ORDER_COMPLETED')
+        if _enum_val(order.status) == SubcontractOrderStatus.CANCELLED.value:
+            return await SubcontractService._order_detail(db, order)
         has_issue = await db.scalar(
             select(SubcontractIssue.id).where(
                 SubcontractIssue.subcontract_order_id == order.id, SubcontractIssue.deleted == 0
@@ -558,11 +565,24 @@ class SubcontractService:
             raise errors.ConflictError(msg='SUBCONTRACT_RETURN_EXCEEDS_VENDOR_STOCK')
         await SubcontractService._validate_wh_loc(db, obj.warehouse_id, obj.location_id)
 
+        mat = await db.scalar(select(Material).where(Material.id == req.material_id, Material.deleted == 0))
+        if mat and mat.batch_control and obj.lot_id is None:
+            raise errors.RequestError(msg='SUBCONTRACT_LOT_REQUIRED')
         lot_no = None
         if obj.lot_id is not None:
             lot = await db.scalar(select(MaterialLot).where(MaterialLot.id == obj.lot_id, MaterialLot.deleted == 0))
             if not lot or lot.material_id != req.material_id:
                 raise errors.ConflictError(msg='SUBCONTRACT_LOT_MISMATCH')
+            issued_lot = await db.scalar(
+                select(SubcontractIssue.id).where(
+                    SubcontractIssue.subcontract_order_id == order.id,
+                    SubcontractIssue.req_id == req.id,
+                    SubcontractIssue.lot_id == obj.lot_id,
+                    SubcontractIssue.deleted == 0,
+                )
+            )
+            if not issued_lot:
+                raise errors.ConflictError(msg='SUBCONTRACT_LOT_NOT_ISSUED')
             lot_no = lot.lot_no
 
         doc_no = SubcontractService._doc_no('SCB')
@@ -631,11 +651,24 @@ class SubcontractService:
         if _q(obj.quantity) > _vendor_held(req):
             raise errors.ConflictError(msg='SUBCONTRACT_SCRAP_EXCEEDS_VENDOR_STOCK')
 
+        mat = await db.scalar(select(Material).where(Material.id == req.material_id, Material.deleted == 0))
+        if mat and mat.batch_control and obj.lot_id is None:
+            raise errors.RequestError(msg='SUBCONTRACT_LOT_REQUIRED')
         lot_no = None
         if obj.lot_id is not None:
             lot = await db.scalar(select(MaterialLot).where(MaterialLot.id == obj.lot_id, MaterialLot.deleted == 0))
             if not lot or lot.material_id != req.material_id:
                 raise errors.ConflictError(msg='SUBCONTRACT_LOT_MISMATCH')
+            issued_lot = await db.scalar(
+                select(SubcontractIssue.id).where(
+                    SubcontractIssue.subcontract_order_id == order.id,
+                    SubcontractIssue.req_id == req.id,
+                    SubcontractIssue.lot_id == obj.lot_id,
+                    SubcontractIssue.deleted == 0,
+                )
+            )
+            if not issued_lot:
+                raise errors.ConflictError(msg='SUBCONTRACT_LOT_NOT_ISSUED')
             lot_no = lot.lot_no
 
         doc = SubcontractReturnScrap(

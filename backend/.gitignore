@@ -16,6 +16,7 @@ alembic/versions/*
 !alembic/versions/2026-12-29_03-00-00-f4i7o0t5d8e3_add_iot_device_ingestion.py
 !alembic/versions/2026-12-29_04-00-00-g5q8u1o6t9m4_add_manufacturing_quotation.py
 !alembic/versions/2026-12-29_05-00-00-h6f9e2d5c8a1_add_shopfloor_material_feeding.py
+!alembic/versions/2026-12-29_06-00-00-i7s0n3w6k9p2_add_serial_wip_keypart_genealogy.py
 static/media/
 *.log
 celerybeat-schedule.*

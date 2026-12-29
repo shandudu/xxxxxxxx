@@ -92,6 +92,10 @@ class ReplenishmentService:
     async def _supply_and_demand(
         db: AsyncSession, material_id: int
     ) -> tuple[Decimal, Decimal, Decimal, Decimal, Decimal]:
+        from backend.plugin.trace.enums import LotStatus, QualityStatus
+        from backend.plugin.trace.model.trace import MaterialLot
+
+        now_ts = timezone.now()
         balances = (
             await db.scalars(
                 select(InventoryBalance).where(
@@ -100,8 +104,50 @@ class ReplenishmentService:
                 )
             )
         ).all()
-        on_hand = sum((row.quantity or ZERO for row in balances), ZERO)
-        reserved = sum((row.reserved_quantity or ZERO for row in balances), ZERO)
+        lot_ids = {b.lot_id for b in balances if b.lot_id is not None}
+        lot_map: dict[int, MaterialLot] = {}
+        held_lot_ids: set[int] = set()
+        if lot_ids:
+            for lt in (await db.scalars(select(MaterialLot).where(MaterialLot.id.in_(lot_ids), MaterialLot.deleted == 0))).all():
+                lot_map[lt.id] = lt
+            try:
+                from sqlalchemy.exc import OperationalError, ProgrammingError
+                from backend.plugin.inventory.enums import LotHoldStatus
+                from backend.plugin.inventory.model.shelf_life import LotQualityHold
+
+                held_lot_ids = set(
+                    (
+                        await db.scalars(
+                            select(LotQualityHold.lot_id).where(
+                                LotQualityHold.lot_id.in_(lot_ids),
+                                LotQualityHold.status != LotHoldStatus.RELEASED,
+                                LotQualityHold.deleted == 0,
+                            )
+                        )
+                    ).all()
+                )
+            except (OperationalError, ProgrammingError) as exc:
+                msg = str(exc).lower()
+                if 'no such table' not in msg and "doesn't exist" not in msg:
+                    raise
+        usable_balances = []
+        for b in balances:
+            if b.lot_id is not None:
+                lt = lot_map.get(b.lot_id)
+                if lt is not None:
+                    if str(getattr(lt.status, 'value', lt.status)) != LotStatus.ACTIVE.value:
+                        continue
+                    if str(getattr(lt.quality_status, 'value', lt.quality_status)) in (QualityStatus.HOLD.value, QualityStatus.FAIL.value):
+                        continue
+                    if lt.expiry_date is not None:
+                        exp = lt.expiry_date if lt.expiry_date.tzinfo is not None else lt.expiry_date.replace(tzinfo=now_ts.tzinfo)
+                        if exp <= now_ts:
+                            continue
+                if b.lot_id in held_lot_ids:
+                    continue
+            usable_balances.append(b)
+        on_hand = sum((row.quantity or ZERO for row in usable_balances), ZERO)
+        reserved = sum((row.reserved_quantity or ZERO for row in usable_balances), ZERO)
         purchase_rows = (
             await db.execute(
                 select(PurchaseOrderLine.ordered_quantity, PurchaseOrderLine.received_quantity)
@@ -112,7 +158,6 @@ class ReplenishmentService:
                     PurchaseOrder.deleted == 0,
                     PurchaseOrder.status.in_(
                         [
-                            PurchaseOrderStatus.DRAFT,
                             PurchaseOrderStatus.CONFIRMED,
                             PurchaseOrderStatus.PARTIALLY_RECEIVED,
                         ]
@@ -134,7 +179,6 @@ class ReplenishmentService:
                     WorkOrder.deleted == 0,
                     WorkOrder.status.in_(
                         [
-                            WorkOrderStatus.DRAFT,
                             WorkOrderStatus.RELEASED,
                             WorkOrderStatus.IN_PROGRESS,
                         ]

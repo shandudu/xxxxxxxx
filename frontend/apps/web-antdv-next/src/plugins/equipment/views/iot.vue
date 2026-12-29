@@ -151,10 +151,18 @@ async function handleIngest() {
   }
 }
 
+const replayingId = ref<number | null>(null);
+
 async function handleReplay(ev: IotRawEvent) {
-  await replayIotEventApi(ev.id);
-  await loadAll();
-  message.success('事件已安全重放');
+  if (replayingId.value !== null) return;
+  replayingId.value = ev.id;
+  try {
+    await replayIotEventApi(ev.id);
+    await loadAll();
+    message.success('事件已安全重放');
+  } finally {
+    replayingId.value = null;
+  }
 }
 
 async function handleCreateRec() {
@@ -235,7 +243,7 @@ onMounted(loadAll);
               </a-space>
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button size="small" type="link" @click="handleReplay(record as IotRawEvent)">重放</a-button>
+              <a-button size="small" type="link" :loading="replayingId === record.id" :disabled="replayingId !== null" @click="handleReplay(record as IotRawEvent)">重放</a-button>
             </template>
           </template>
         </a-table>

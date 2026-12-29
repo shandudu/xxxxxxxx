@@ -103,3 +103,33 @@ class SpliceResidualAction(StrEnum):
     ZERO = 'ZERO'
     SCRAP = 'SCRAP'
     UNLOAD = 'UNLOAD'
+
+
+class WipSerialStatus(StrEnum):
+    REGISTERED = 'REGISTERED'
+    IN_OPERATION = 'IN_OPERATION'
+    PASSED_OP = 'PASSED_OP'
+    NG_HOLD = 'NG_HOLD'
+    REWORK = 'REWORK'
+    COMPLETED = 'COMPLETED'
+    SCRAPPED = 'SCRAPPED'
+
+
+class WipPassAction(StrEnum):
+    REGISTER = 'REGISTER'
+    MOVE_IN = 'MOVE_IN'
+    PASS = 'PASS'
+    NG_HOLD = 'NG_HOLD'
+    REWORK_RETURN = 'REWORK_RETURN'
+    SCRAP = 'SCRAP'
+
+
+class KeypartBindingStatus(StrEnum):
+    BOUND = 'BOUND'
+    UNBOUND_REPLACED = 'UNBOUND_REPLACED'
+
+
+class KeypartUnbindDisposition(StrEnum):
+    RELEASE_ACTIVE = 'RELEASE_ACTIVE'
+    HOLD = 'HOLD'
+    SCRAP = 'SCRAP'

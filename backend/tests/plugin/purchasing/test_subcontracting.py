@@ -259,8 +259,8 @@ def test_subcontract_full_closed_loop_with_erp_kernel() -> None:
                     materials=[SubcontractReqInput(material_id=rm.id, required_quantity=Decimal('100'))],
                 ),
             )
-        assert order.status == SubcontractOrderStatus.DRAFT.value
-        order = await subcontract_service.confirm_order(db, order.id)
+            assert order.status == SubcontractOrderStatus.DRAFT.value
+            order = await subcontract_service.confirm_order(db, order.id)
         req_id = order.requirements[0].id
 
         # 2. Issue 105 blanks (5 extra) -> Dr 5001 2310 / Cr 1403 2310
