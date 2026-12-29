@@ -157,5 +157,8 @@
     "confirmed": "Operator acknowledgement recorded",
     "faiSubmitted": "First article inspection submitted for independent review",
     "faiApproved": "First article inspection approved"
+  },
+  "feeding": {
+    "title": "Shopfloor Feeding"
   }
 }

@@ -87,11 +87,6 @@ def duration_minutes(start_at: datetime, end_at: datetime) -> Decimal:
     )
 
 
-def parse_json_list(value: str | None) -> list:
-    if not value:
-        return []
-
-
 def enum_value(value: object) -> str:
     """Return one stable value for both StrEnum instances and DB-loaded strings."""
     return str(getattr(value, 'value', value))
@@ -100,6 +95,11 @@ def enum_value(value: object) -> str:
 def is_due_for_generation(next_due_date: date, lead_days: int, through_date: date) -> bool:
     """A plan is eligible when its generation date falls on or before the requested date."""
     return next_due_date - timedelta(days=lead_days) <= through_date
+
+
+def parse_json_list(value: str | None) -> list:
+    if not value:
+        return []
     try:
         parsed = json.loads(value)
         return parsed if isinstance(parsed, list) else []

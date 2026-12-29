@@ -25,3 +25,7 @@ tags = "MES engineering change control"
 [api.esop]
 prefix = "/esop"
 tags = "MES eSOP and first article inspection"
+
+[api.feeding]
+prefix = "/feeding"
+tags = "MES shopfloor material feeding"

@@ -19,6 +19,7 @@ import { message } from 'antdv-next';
 import { $t } from '#/locales';
 import EngineeringPanel from './engineering.vue';
 import EsopPanel from './esop.vue';
+import FeedingPanel from './feeding.vue';
 import { getMaterialOptionsApi } from '../../material/api';
 import { getWarehouseListApi, getWarehouseTreeApi } from '../../warehouse/api';
 import {
@@ -197,7 +198,7 @@ function open(kind: DialogKind) {
     issue_line_id: issues.value.flatMap((item) => item.lines)[0]?.id,
     quantity: 1,
   };
-  if (kind === 'completeExecution') form.value = { good_quantity: 1, scrap_quantity: 0 };
+  if (kind === 'completeExecution') form.value = { good_quantity: 1, scrap_quantity: 0, workstation_id: undefined, auto_consume_feeding: true };
   dialogVisible.value = true;
 }
 
@@ -405,6 +406,8 @@ onMounted(async () => {
         <template v-else-if="dialogKind === 'completeExecution'">
           <a-form-item label="工序合格数" required><a-input-number v-model:value="form.good_quantity" class="w-full" :min="0" /></a-form-item>
           <a-form-item label="工序报废数"><a-input-number v-model:value="form.scrap_quantity" class="w-full" :min="0" /></a-form-item>
+          <a-form-item label="工位 ID（可选，自动扣减该工位挂料）"><a-input-number v-model:value="form.workstation_id" class="w-full" :min="1" /></a-form-item>
+          <a-form-item label="报工自动扣减在机挂料并联动工序倒冲"><a-switch v-model:checked="form.auto_consume_feeding" /></a-form-item>
         </template>
         <template v-else>
           <a-form-item :label="$t('production.quantity')"><a-input-number v-model:value="form.good_quantity" class="w-full" :min="0.000001" /></a-form-item>
@@ -418,6 +421,7 @@ onMounted(async () => {
     </a-tab-pane>
     <a-tab-pane key="eco" :tab="$t('production.eco.title')"><EngineeringPanel /></a-tab-pane>
     <a-tab-pane key="esop" :tab="$t('production.esop.title')"><EsopPanel /></a-tab-pane>
+    <a-tab-pane key="feeding" :tab="$t('production.feeding.title')"><FeedingPanel /></a-tab-pane>
   </a-tabs>
   </Page>
 </template>

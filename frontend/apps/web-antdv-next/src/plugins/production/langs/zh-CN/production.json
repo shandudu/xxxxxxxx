@@ -157,5 +157,8 @@
     "confirmed": "已记录操作员阅读确认",
     "faiSubmitted": "首件检验已提报，等待独立审批",
     "faiApproved": "首件已批准放行"
+  },
+  "feeding": {
+    "title": "机台扫码上料"
   }
 }

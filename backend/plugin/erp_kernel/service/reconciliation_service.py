@@ -173,7 +173,9 @@ class KernelReconciliationService:
             for led in ledgers:
                 if led.movement_type_code not in mt_codes or led.valuation_class != val_cls:
                     raise errors.ConflictError(msg='KERNEL_LEDGER_NOT_ELIGIBLE_FOR_STATEMENT')
-                if led.partner_code and led.partner_code != req.party_code:
+                if led.reference_type != 'BOOTSTRAP' and (not led.partner_code or led.partner_code != req.party_code):
+                    raise errors.ConflictError(msg='KERNEL_LEDGER_PARTNER_MISMATCH')
+                elif led.partner_code and led.partner_code != req.party_code:
                     raise errors.ConflictError(msg='KERNEL_LEDGER_PARTNER_MISMATCH')
         else:
             candidates = (
@@ -420,7 +422,9 @@ class KernelReconciliationService:
                     raise errors.ConflictError(msg='KERNEL_INVALID_RECEIPT_LEDGER')
                 if led.material_code != line.material_code:
                     raise errors.ConflictError(msg='KERNEL_INVOICE_MATERIAL_MISMATCH')
-                if led.partner_code and led.partner_code != req.party_code:
+                if led.reference_type != 'BOOTSTRAP' and (not led.partner_code or led.partner_code != req.party_code):
+                    raise errors.ConflictError(msg='KERNEL_INVOICE_PARTNER_MISMATCH')
+                elif led.partner_code and led.partner_code != req.party_code:
                     raise errors.ConflictError(msg='KERNEL_INVOICE_PARTNER_MISMATCH')
                 is_reversed = await db.scalar(
                     select(KernelStockWipLedger.id)

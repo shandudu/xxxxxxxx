@@ -1,6 +1,6 @@
 # 工位/机台扫码上料、工序级 BOM 防错与报工自动消耗闭环 PRD V1.0
 
-更新日期：2026-12-29 | 状态：设计稿 / 待实施（规划批次 11+） | 归属插件：`production`（联动 `operation_material` / `scheduling` / `bom` / `trace` / `erp_kernel`） | 规划接口前缀：`/api/v1/mes/feeding` | 规划 Alembic 基线：`g5q8u1o6t9m4`
+更新日期：2026-12-29 | 状态：已实现并验收（批次 11 · Alembic `h6f9e2d5c8a1`） | 归属插件：`production`（联动 `operation_material` / `scheduling` / `bom` / `trace` / `equipment` / `erp_kernel`） | 接口前缀：`/api/v1/mes/feeding` | Alembic 版本：`h6f9e2d5c8a1`
 
 ---
 

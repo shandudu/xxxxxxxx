@@ -560,18 +560,31 @@ class PlanningService:
         await db.flush()
         calculator = _MrpCalculator(db, run)
         try:
-            for demand in demands:
-                await calculator.process(
-                    demand=demand,
-                    material_id=demand.material_id,
-                    gross_requirement=demand.quantity,
-                    requirement_date=demand.demand_date,
-                    level_no=0,
-                )
+            if hasattr(db, 'begin_nested'):
+                async with db.begin_nested():
+                    for demand in demands:
+                        await calculator.process(
+                            demand=demand,
+                            material_id=demand.material_id,
+                            gross_requirement=demand.quantity,
+                            requirement_date=demand.demand_date,
+                            level_no=0,
+                        )
+            else:
+                for demand in demands:
+                    await calculator.process(
+                        demand=demand,
+                        material_id=demand.material_id,
+                        gross_requirement=demand.quantity,
+                        requirement_date=demand.demand_date,
+                        level_no=0,
+                    )
             run.status = MrpRunStatus.COMPLETED
-        except Exception as exc:  # Persist a diagnosable failed-run snapshot.
+        except Exception as exc:  # Roll back partial requirements/planned orders; persist failed-run snapshot.
             run.status = MrpRunStatus.FAILED
             run.error_message = str(exc)[:2000]
+            calculator.requirement_sequence = 0
+            calculator.order_sequence = 0
         run.requirement_count = calculator.requirement_sequence
         run.planned_order_count = calculator.order_sequence
         run.completed_at = timezone.now()
@@ -594,6 +607,9 @@ class PlanningService:
             return PlannedOrderDetail.model_validate(planned_order)
         if planned_order.status != PlannedOrderStatus.PLANNED:
             raise errors.ConflictError(msg='PLANNED_ORDER_NOT_PLANNED')
+        parent_run = await db.scalar(select(MrpRun).where(MrpRun.id == planned_order.mrp_run_id, MrpRun.deleted == 0))
+        if parent_run and parent_run.status != MrpRunStatus.COMPLETED:
+            raise errors.ConflictError(msg='MRP_RUN_NOT_COMPLETED')
         planned_order.status = PlannedOrderStatus.FIRM
         planned_order.firmed_at = timezone.now()
         planned_order.firmed_by = PlanningService._operator_id()

@@ -377,6 +377,19 @@ class RfqService:
         )
         if Decimal(str(converted or 0)) > Decimal('0'):
             raise errors.ConflictError(msg='RFQ_ALREADY_CONVERTED_TO_PO')
+        active_awards = list(
+            (
+                await db.scalars(
+                    select(RfqAward).where(
+                        RfqAward.rfq_id == rfq.id,
+                        RfqAward.status != RfqAwardStatus.CANCELLED,
+                        RfqAward.deleted == 0,
+                    )
+                )
+            ).all()
+        )
+        for aw in active_awards:
+            aw.status = RfqAwardStatus.CANCELLED
         rfq.status = RfqStatus.CANCELLED
         rfq.updated_by = RfqService._operator_id()
         await db.flush()
@@ -753,6 +766,8 @@ class RfqService:
             raise errors.ConflictError(msg='RFQ_AWARD_CANCELLED')
 
         rfq = await RfqService._require_rfq(db, award.rfq_id, lock=True)
+        if _enum_val(rfq.status) in (RfqStatus.CANCELLED.value, RfqStatus.CLOSED.value):
+            raise errors.ConflictError(msg='RFQ_NOT_CONVERTIBLE')
         rline = await db.scalar(
             select(PurchaseRfqLine)
             .where(PurchaseRfqLine.id == award.rfq_line_id, PurchaseRfqLine.deleted == 0)

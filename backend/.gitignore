@@ -5,6 +5,17 @@ alembic/versions/*
 !alembic/versions/2026-09-30_01-00-00-u1h4s6p8q0r2_add_hu_picking_shipping.py
 !alembic/versions/2026-09-30_02-00-00-v2p5a7l9t1m3_add_pallet_delivery.py
 !alembic/versions/2026-09-30_03-00-00-w3e6c8o0a2p4_add_engineering_change.py
+!alembic/versions/2026-12-20_01-00-00-x4k7m9p1r3s5_add_erp_kernel.py
+!alembic/versions/2026-12-20_02-00-00-y5r8c0n2v4p6_add_erp_kernel_reconciliation.py
+!alembic/versions/2026-12-23_01-00-00-z6k9m2p4r7s8_harden_erp_kernel_constraints.py
+!alembic/versions/2026-12-28_01-00-00-a7e9s2o4p6f8_add_esop_and_fai.py
+!alembic/versions/2026-12-28_02-00-00-b8s3u5b7c9n1_add_subcontracting.py
+!alembic/versions/2026-12-28_03-00-00-c9r4f6q8a2b3_add_purchasing_rfq.py
+!alembic/versions/2026-12-29_01-00-00-d2s5u8b3m6n9_add_substitute_material.py
+!alembic/versions/2026-12-29_02-00-00-e3s6p9c4q7r2_add_ipqc_spc.py
+!alembic/versions/2026-12-29_03-00-00-f4i7o0t5d8e3_add_iot_device_ingestion.py
+!alembic/versions/2026-12-29_04-00-00-g5q8u1o6t9m4_add_manufacturing_quotation.py
+!alembic/versions/2026-12-29_05-00-00-h6f9e2d5c8a1_add_shopfloor_material_feeding.py
 static/media/
 *.log
 celerybeat-schedule.*

@@ -126,7 +126,7 @@ class KernelAutoSyncService:
         if material is None:
             return 'RAW'
         mtype = getattr(material.material_type, 'value', str(material.material_type))
-        return 'FG' if mtype == 'FINISHED_GOOD' else 'RAW'
+        return 'FG' if mtype in ('FINISHED_PRODUCT', 'FINISHED_GOOD', 'SEMI_FINISHED') else 'RAW'
 
     @staticmethod
     async def _lot_no(db: AsyncSession, lot_id: int | None) -> str:
@@ -311,6 +311,120 @@ class KernelAutoSyncService:
             )
 
     @staticmethod
+    async def _feeding_consumed_qty_by_orig_code(db: AsyncSession, work_order_id: int) -> dict[str, Decimal]:
+        """Return original-equivalent feeding auto-consumed qty keyed by original requirement material_code."""
+        try:
+            from sqlalchemy.exc import ProgrammingError
+            from backend.plugin.production.model.feeding import FeedingTransaction, StationMaterialFeeding
+            from backend.plugin.production.model.production import WorkOrderMaterialRequirement
+
+            stmt = (
+                select(
+                    WorkOrderMaterialRequirement.material_code_snapshot,
+                    StationMaterialFeeding.substitute_approval_id,
+                    FeedingTransaction.quantity_delta,
+                )
+                .join(StationMaterialFeeding, StationMaterialFeeding.id == FeedingTransaction.feeding_id)
+                .join(
+                    WorkOrderMaterialRequirement,
+                    WorkOrderMaterialRequirement.id == StationMaterialFeeding.requirement_id,
+                )
+                .where(
+                    StationMaterialFeeding.work_order_id == work_order_id,
+                    StationMaterialFeeding.deleted == 0,
+                    FeedingTransaction.tx_type == 'AUTO_CONSUME',
+                    FeedingTransaction.deleted == 0,
+                )
+            )
+            rows = (await db.execute(stmt)).all()
+            if not rows:
+                return {}
+            sub_ids = {r[1] for r in rows if r[1] is not None}
+            ratio_map: dict[int, Decimal] = {}
+            if sub_ids:
+                from backend.plugin.bom.model.substitute import WorkOrderSubstituteApproval
+
+                for sub in (
+                    await db.scalars(
+                        select(WorkOrderSubstituteApproval).where(
+                            WorkOrderSubstituteApproval.id.in_(sub_ids),
+                            WorkOrderSubstituteApproval.deleted == 0,
+                        )
+                    )
+                ).all():
+                    if sub.conversion_ratio_snapshot and sub.conversion_ratio_snapshot > 0:
+                        ratio_map[sub.id] = Decimal(str(sub.conversion_ratio_snapshot))
+            totals: dict[str, Decimal] = {}
+            for orig_code, sub_id, delta in rows:
+                code = str(orig_code or '').strip().upper()
+                if not code:
+                    continue
+                qty = abs(Decimal(str(delta or 0)))
+                ratio = ratio_map.get(sub_id, Decimal('1')) if sub_id else Decimal('1')
+                equiv = _q(qty / ratio)
+                totals[code] = _q(totals.get(code, Decimal('0')) + equiv)
+            return totals
+        except Exception as exc:
+            msg = str(exc).lower()
+            if 'no such table' in msg or 'no such column' in msg or "doesn't exist" in msg:
+                return {}
+            raise
+
+    @staticmethod
+    async def on_operation_complete(
+        db: AsyncSession,
+        order,
+        operation,
+        execution,
+        good_qty: Decimal,
+        scrap_qty: Decimal,
+        component_lots: dict[str, str] | None = None,
+        excluded_material_codes: set[str] | None = None,
+    ) -> list[str]:
+        """Run BACKFLUSH_OP profiles inside the same transaction when an operation completes."""
+        org_id = await KernelAutoSyncService._active_org_id(db)
+        if org_id is None:
+            return []
+        op_code = (operation.operation_code_snapshot or '').strip().upper()
+        if not op_code:
+            return []
+        await ErpKernelService._lock_org(db, org_id)
+        has_op_profile = await db.scalar(
+            select(func.count())
+            .select_from(KernelBackflushProfile)
+            .where(
+                KernelBackflushProfile.org_id == org_id,
+                KernelBackflushProfile.product_code == order.product_code_snapshot.strip().upper(),
+                KernelBackflushProfile.operation_code == op_code,
+                KernelBackflushProfile.issue_mode == IssueMode.BACKFLUSH_OP.value,
+                KernelBackflushProfile.status == 'ACTIVE',
+                KernelBackflushProfile.deleted == 0,
+            )
+        )
+        if not has_op_profile:
+            return []
+        excluded = {c.strip().upper() for c in (excluded_material_codes or set()) if c}
+        bf_res = await ErpKernelService.report_and_backflush(
+            db,
+            ReportBackflushRequest(
+                org_id=org_id,
+                business_date=KernelAutoSyncService._business_date(execution),
+                report_no=execution.execution_no,
+                work_order_no=order.work_order_no,
+                product_code=order.product_code_snapshot,
+                product_name=order.product_name_snapshot,
+                good_qty=good_qty,
+                scrap_qty=scrap_qty,
+                operation_code=op_code,
+                component_lots=component_lots or {},
+                excluded_component_codes=sorted(excluded),
+                post_finished_receipt=False,
+                idempotency_key=f'BRIDGE:{org_id}:OPRPT:{execution.id}',
+            ),
+        )
+        return [log.component_code.strip().upper() for log in bf_res.logs]
+
+    @staticmethod
     async def on_production_report(db: AsyncSession, order, report, lot) -> None:
         from backend.plugin.production.model.production import WorkOrderMaterialRequirement
 
@@ -331,23 +445,6 @@ class KernelAutoSyncService:
         fg_lot_no = (lot.lot_no.strip().upper() if (lot is not None and lot.lot_no) else '')
         bdate = KernelAutoSyncService._business_date(report)
         rpt_key = f'BRIDGE:{org_id}:RPT:{report.id}'
-
-        profile_count = (
-            await db.scalar(
-                select(func.count())
-                .select_from(KernelBackflushProfile)
-                .where(
-                    KernelBackflushProfile.org_id == org_id,
-                    KernelBackflushProfile.product_code == order.product_code_snapshot.strip().upper(),
-                    KernelBackflushProfile.status == 'ACTIVE',
-                    KernelBackflushProfile.issue_mode.in_(
-                        [IssueMode.BACKFLUSH_OP.value, IssueMode.BACKFLUSH_COMPLETE.value]
-                    ),
-                    KernelBackflushProfile.deleted == 0,
-                )
-            )
-            or 0
-        )
 
         # Compute proportional BOM consumption per material for clearing WIP -> VIRT-TRANSFORM (109)
         reqs = list(
@@ -370,8 +467,57 @@ class KernelAutoSyncService:
             mcode = req.material_code_snapshot.strip().upper()
             remaining_target[mcode] = _q(remaining_target.get(mcode, Decimal('0')) + Decimal(str(req.required_quantity)) * ratio)
 
-        if profile_count > 0:
-            # Backflush branch: run backflush profiles first (into WIP) without double-posting FG 101 yet if we compute unit cost
+        # Avoid double backflushing materials already covered by station feeding (keyed by original requirement code).
+        feeding_consumed_map = await KernelAutoSyncService._feeding_consumed_qty_by_orig_code(db, order.id)
+        excluded_complete_codes: set[str] = set()
+        if feeding_consumed_map:
+            for orig_code, consumed_equiv in feeding_consumed_map.items():
+                req_target = remaining_target.get(orig_code, Decimal('0'))
+                if consumed_equiv > 0 and (req_target <= 0 or consumed_equiv >= req_target):
+                    excluded_complete_codes.add(orig_code)
+
+        # Also map approved substitute materials on this WO so proportional WIP 109 clears accurately (never draining over-issued WIP).
+        try:
+            from backend.plugin.bom.model.substitute import WorkOrderSubstituteApproval
+
+            sub_rows = (
+                await db.scalars(
+                    select(WorkOrderSubstituteApproval).where(
+                        WorkOrderSubstituteApproval.work_order_id == order.id,
+                        WorkOrderSubstituteApproval.deleted == 0,
+                    )
+                )
+            ).all()
+            for sr in sub_rows:
+                sub_mat = await KernelAutoSyncService._material(db, sr.substitute_material_id)
+                if sub_mat is not None:
+                    scode = sub_mat.material_code.strip().upper()
+                    # Target proportional to approved substitute quantity (linear across partial reports, never exponential decay)
+                    sub_target = _q(Decimal(str(sr.approved_substitute_quantity)) * ratio)
+                    if sub_target > 0:
+                        remaining_target[scode] = _q(remaining_target.get(scode, Decimal('0')) + sub_target)
+        except Exception as exc:
+            msg = str(exc).lower()
+            if 'no such table' not in msg and 'no such column' not in msg and "doesn't exist" not in msg:
+                raise
+
+        complete_profile_count = (
+            await db.scalar(
+                select(func.count())
+                .select_from(KernelBackflushProfile)
+                .where(
+                    KernelBackflushProfile.org_id == org_id,
+                    KernelBackflushProfile.product_code == order.product_code_snapshot.strip().upper(),
+                    KernelBackflushProfile.status == 'ACTIVE',
+                    KernelBackflushProfile.issue_mode == IssueMode.BACKFLUSH_COMPLETE.value,
+                    KernelBackflushProfile.deleted == 0,
+                )
+            )
+            or 0
+        )
+
+        if complete_profile_count > 0:
+            # Backflush branch: run BACKFLUSH_COMPLETE profiles (excluding codes already covered by feeding)
             bf_res = await ErpKernelService.report_and_backflush(
                 db,
                 ReportBackflushRequest(
@@ -383,13 +529,14 @@ class KernelAutoSyncService:
                     product_name=order.product_name_snapshot,
                     good_qty=report.good_quantity,
                     scrap_qty=report.scrap_quantity,
+                    excluded_component_codes=sorted(excluded_complete_codes),
                     post_finished_receipt=(report.good_quantity > 0),
                     fg_location_id=fg_loc.id,
                     fg_lot_no=fg_lot_no,
                     idempotency_key=rpt_key,
                 ),
             )
-            # Clear backflushed qty + proportional direct qty from WIP via 109
+            # Clear backflushed qty + proportional direct/feeding/BACKFLUSH_OP/substitute WIP balances via 109 (strictly capped by need)
             for log in bf_res.logs:
                 ccode = log.component_code.strip().upper()
                 if log.flushed_qty and log.flushed_qty > 0:
@@ -415,6 +562,7 @@ class KernelAutoSyncService:
                 take = _q(min(Decimal(str(bal.quantity)), need))
                 if take <= 0:
                     continue
+                remaining_target[bal.material_code] = _q(need - take)
                 await ErpKernelService.consume_wip_for_completion(
                     db,
                     PostMovementRequest(
@@ -436,10 +584,9 @@ class KernelAutoSyncService:
                         idempotency_key=f'{rpt_key}:WIP109:{bal.id}',
                     ),
                 )
-                remaining_target[bal.material_code] = _q(need - take)
             return
 
-        # Direct-issue branch: consume proportional WIP balances via 109 and value FG 101 strictly at consumed cost
+        # Direct-issue / op-backflush / feeding branch: consume proportional WIP balances via 109 (strictly capped by need)
         consumed_value = Decimal('0')
         wip_bals = list(
             (
@@ -462,6 +609,7 @@ class KernelAutoSyncService:
             take = _q(min(Decimal(str(bal.quantity)), need))
             if take <= 0:
                 continue
+            remaining_target[bal.material_code] = _q(need - take)
             bal_cost = _q(bal.unit_cost)
             await ErpKernelService.consume_wip_for_completion(
                 db,
@@ -485,7 +633,6 @@ class KernelAutoSyncService:
                 ),
             )
             consumed_value = _q(consumed_value + _q(take * bal_cost))
-            remaining_target[bal.material_code] = _q(need - take)
 
         if report.good_quantity > 0:
             fg_unit_cost = _q(consumed_value / Decimal(str(report.good_quantity))) if consumed_value > 0 else Decimal('0')

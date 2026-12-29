@@ -123,8 +123,11 @@ class CostingService:
         overhead = money(hours * money(period.overhead_rate_per_hour))
         good = money(work_order.completed_quantity)
         scrap = money(work_order.scrap_quantity)
-        quality_loss = money((material_total / max(good + scrap, Decimal('1'))) * scrap)
-        total = money(material_total + labor + machine + overhead + quality_loss)
+        denom = good + scrap
+        # Memo-only scrap cost allocation: material_total already includes material consumed by scrap units,
+        # so do NOT add quality_loss on top of total_cost (avoid double-counting scrap material).
+        quality_loss = money((material_total / denom) * scrap) if (denom > 0 and scrap > 0) else Decimal('0')
+        total = money(material_total + labor + machine + overhead)
         status = CostPostingStatus.POSTED if post else CostPostingStatus.CALCULATED
         now = timezone.now()
         cost = WorkOrderCost(
@@ -164,7 +167,10 @@ class CostingService:
 
     @staticmethod
     async def post_work_order(db: AsyncSession, work_order_id: int, period_id: int) -> WorkOrderCostDetail:
-        cost = await db.scalar(select(WorkOrderCost).where(WorkOrderCost.period_id == period_id, WorkOrderCost.work_order_id == work_order_id, WorkOrderCost.deleted == 0))
+        period = await CostingService._period(db, period_id)
+        if period.status == CostPeriodStatus.CLOSED:
+            raise errors.ConflictError(msg='COST_PERIOD_CLOSED')
+        cost = await db.scalar(select(WorkOrderCost).where(WorkOrderCost.period_id == period_id, WorkOrderCost.work_order_id == work_order_id, WorkOrderCost.deleted == 0).with_for_update())
         if cost and cost.status == CostPostingStatus.POSTED:
             return await CostingService.detail(db, cost.id)
         if not cost:

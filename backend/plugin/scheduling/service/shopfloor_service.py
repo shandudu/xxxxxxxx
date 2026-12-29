@@ -306,7 +306,16 @@ class ShopfloorService:
             raise errors.ConflictError(msg='DISPATCH_WORKSTATION_MISMATCH')
         if obj.good_quantity + obj.scrap_quantity > Decimal(row.dispatch_quantity):
             raise errors.ConflictError(msg='DISPATCH_COMPLETION_QUANTITY_INVALID')
-        await production_execution_service.complete(db, row.production_execution_id, CompleteProductionExecution(good_quantity=obj.good_quantity, scrap_quantity=obj.scrap_quantity, remark=obj.remark))
+        await production_execution_service.complete(
+            db,
+            row.production_execution_id,
+            CompleteProductionExecution(
+                good_quantity=obj.good_quantity,
+                scrap_quantity=obj.scrap_quantity,
+                workstation_id=workstation_id,
+                remark=obj.remark,
+            ),
+        )
         row.status = DispatchStatus.COMPLETED
         session.last_activity_at = timezone.now()
         line = await db.scalar(select(ApsOperationSchedule).where(ApsOperationSchedule.id == row.schedule_operation_id, ApsOperationSchedule.deleted == 0).with_for_update())

@@ -270,11 +270,16 @@ class WorkforceService:
             stmt = stmt.where(PositionQualificationRule.work_center_id.is_(None))
         else:
             stmt = stmt.where(or_(PositionQualificationRule.work_center_id == work_center_id, PositionQualificationRule.work_center_id.is_(None)))
-        rules = list((await db.scalars(stmt.order_by(PositionQualificationRule.operation_id.desc(), PositionQualificationRule.id))).all())
+        rules = list((await db.scalars(stmt.order_by(PositionQualificationRule.operation_id.desc(), PositionQualificationRule.work_center_id.desc(), PositionQualificationRule.id))).all())
         if not rules:
             return AccessCheckResult(allowed=True, enforcement_enabled=False)
         if not user_id:
             return AccessCheckResult(allowed=False, enforcement_enabled=True, reasons=['OPERATOR_ID_REQUIRED'])
+        # Narrow to the most specific matching rule scope so a loose wildcard rule cannot bypass a stricter specific rule.
+        def _specificity(r: PositionQualificationRule) -> tuple[int, int]:
+            return (1 if r.operation_id is not None else 0, 1 if r.work_center_id is not None else 0)
+        best_scope = max(_specificity(r) for r in rules)
+        rules = [r for r in rules if _specificity(r) == best_scope]
         current = now or timezone.now()
         today = current.date()
         all_reasons: list[str] = []

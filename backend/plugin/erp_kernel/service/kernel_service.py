@@ -1123,8 +1123,11 @@ class ErpKernelService:
         logs: list[KernelBackflushLogDetail] = []
         norm_op = (req.operation_code or '').strip().upper() or None
         comp_lots = {k.strip().upper(): (v or '').strip().upper() for k, v in req.component_lots.items()}
+        excluded = {c.strip().upper() for c in (req.excluded_component_codes or []) if c and c.strip()}
 
         for profile in profiles:
+            if profile.component_code.strip().upper() in excluded:
+                continue
             if profile.issue_mode == IssueMode.BACKFLUSH_OP.value and profile.operation_code != norm_op:
                 continue
             if profile.issue_mode == IssueMode.BACKFLUSH_COMPLETE.value and norm_op is not None:

@@ -69,6 +69,7 @@ class MaterialConsumption(Base):
         sa.UniqueConstraint('consumption_no', 'deleted', name='uk_mes_material_consumption_no'),
         sa.Index('idx_mes_material_consumption_execution', 'execution_id'),
         sa.Index('idx_mes_material_consumption_requirement', 'requirement_id'),
+        sa.Index('idx_mes_material_consumption_feeding', 'feeding_id'),
         {'comment': 'MES actual material consumption records'},
     )
 
@@ -81,5 +82,6 @@ class MaterialConsumption(Base):
     consumed_at: Mapped[datetime] = mapped_column(TimeZone)
     issue_line_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
     lot_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
+    feeding_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
     operator_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
     remark: Mapped[str | None] = mapped_column(UniversalText, default=None)

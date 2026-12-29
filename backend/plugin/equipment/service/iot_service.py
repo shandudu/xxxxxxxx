@@ -196,7 +196,62 @@ class IotDeviceService:
         )
         db.add(ev)
         await db.flush()
+        if out_of_order and ep.counter_mode == 'CUMULATIVE' and ev_type == 'COUNT':
+            await IotDeviceService._recompute_cumulative_deltas(db, ep)
+        if ev_type == 'COUNT' and Decimal(str(ev.delta_value)) > 0:
+            try:
+                from backend.plugin.production.service.feeding_service import feeding_service
+
+                if hasattr(db, 'begin_nested'):
+                    async with db.begin_nested():
+                        await feeding_service.on_iot_count_pulse(
+                            db,
+                            equipment_id=ep.equipment_id,
+                            delta_value=Decimal(str(ev.delta_value)),
+                            work_order_id=obj.work_order_id,
+                        )
+                else:
+                    await feeding_service.on_iot_count_pulse(
+                        db,
+                        equipment_id=ep.equipment_id,
+                        delta_value=Decimal(str(ev.delta_value)),
+                        work_order_id=obj.work_order_id,
+                    )
+            except Exception:
+                # Never let low-stock alerting crash or roll back raw IoT event ingestion.
+                pass
         return IotRawEventDetail.model_validate(ev)
+
+    @staticmethod
+    async def _recompute_cumulative_deltas(db: AsyncSession, ep: IotDeviceEndpoint) -> None:
+        rows = list(
+            (
+                await db.scalars(
+                    select(IotRawEvent)
+                    .where(
+                        IotRawEvent.endpoint_id == ep.id,
+                        IotRawEvent.event_type == 'COUNT',
+                        IotRawEvent.deleted == 0,
+                    )
+                    .order_by(IotRawEvent.device_time.asc(), IotRawEvent.id.asc())
+                    .with_for_update()
+                )
+            ).all()
+        )
+        prev_val: Decimal | None = None
+        for r in rows:
+            cur_val = _q6(Decimal(str(r.mapped_value)))
+            if prev_val is None:
+                r.delta_value = cur_val
+                r.counter_reset_detected = False
+            elif cur_val < prev_val:
+                r.delta_value = cur_val
+                r.counter_reset_detected = True
+            else:
+                r.delta_value = _q6(cur_val - prev_val)
+                r.counter_reset_detected = False
+            prev_val = cur_val
+        await db.flush()
 
     @staticmethod
     async def replay_event(db: AsyncSession, event_id: int) -> IotRawEventDetail:
@@ -220,6 +275,8 @@ class IotDeviceService:
         ev.replay_count += 1
         ev.status = 'REPLAYED'
         await db.flush()
+        if ep.counter_mode == 'CUMULATIVE' and ev_type == 'COUNT':
+            await IotDeviceService._recompute_cumulative_deltas(db, ep)
         return IotRawEventDetail.model_validate(ev)
 
     @staticmethod
@@ -278,7 +335,10 @@ class IotDeviceService:
             (
                 await db.scalars(
                     select(ProductionReport).where(
-                        ProductionReport.work_order_id == wo.id, ProductionReport.deleted == 0
+                        ProductionReport.work_order_id == wo.id,
+                        ProductionReport.created_time >= p_start,
+                        ProductionReport.created_time <= p_end,
+                        ProductionReport.deleted == 0,
                     )
                 )
             ).all()

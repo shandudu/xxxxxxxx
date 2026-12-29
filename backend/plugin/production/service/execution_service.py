@@ -205,7 +205,31 @@ class ProductionExecutionService:
                     MaterialConsumption.deleted == 0,
                 )
             )
-            if Decimal(consumed_from_line) + obj.quantity > issue_line.quantity - issue_line.returned_quantity:
+            mounted_on_line = Decimal('0')
+            try:
+                from sqlalchemy.exc import OperationalError, ProgrammingError
+                from backend.plugin.production.enums import StationFeedingStatus
+                from backend.plugin.production.model.feeding import StationMaterialFeeding
+
+                mounted_on_line = Decimal(
+                    str(
+                        await db.scalar(
+                            select(func.coalesce(func.sum(StationMaterialFeeding.remaining_quantity), 0)).where(
+                                StationMaterialFeeding.issue_line_id == issue_line.id,
+                                StationMaterialFeeding.status.in_(
+                                    [StationFeedingStatus.ACTIVE, StationFeedingStatus.QUEUED]
+                                ),
+                                StationMaterialFeeding.deleted == 0,
+                            )
+                        )
+                        or 0
+                    )
+                )
+            except (OperationalError, ProgrammingError) as exc:
+                msg = str(exc).lower()
+                if 'no such table' not in msg and "doesn't exist" not in msg:
+                    raise
+            if Decimal(consumed_from_line) + mounted_on_line + obj.quantity > issue_line.quantity - issue_line.returned_quantity:
                 raise errors.ConflictError(msg='CONSUMPTION_EXCEEDS_AVAILABLE_ISSUE_LINE')
         sub_approval = None
         actual_material_id = requirement.material_id
@@ -239,6 +263,11 @@ class ProductionExecutionService:
         ).all()
         consumed_equiv = Decimal('0')
         if existing_consumptions:
+            # Exclude LINE_SIDE_STOCK feeding auto-consumptions (issue_line_id is None and feeding_id is not None)
+            # from the ISSUE_LINE net-issued cap so mixed-mode work orders aren't falsely rejected.
+            existing_consumptions = [
+                c for c in existing_consumptions if not (c.issue_line_id is None and c.feeding_id is not None)
+            ]
             il_ids = {c.issue_line_id for c in existing_consumptions if c.issue_line_id is not None}
             il_sub_map: dict[int, int] = {}
             if il_ids:
@@ -329,6 +358,31 @@ class ProductionExecutionService:
             operation.status = WorkOrderOperationStatus.COMPLETED
             operation.completed_at = now
         await db.flush()
+        handled_codes: set[str] = set()
+        if obj.auto_consume_feeding:
+            from backend.plugin.production.service.feeding_service import feeding_service
+
+            handled_codes = await feeding_service.auto_consume_for_execution(
+                db,
+                order,
+                operation,
+                execution,
+                obj.good_quantity,
+                obj.scrap_quantity,
+                workstation_id=obj.workstation_id,
+            )
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_operation_complete(
+            db,
+            order,
+            operation,
+            execution,
+            obj.good_quantity,
+            obj.scrap_quantity,
+            component_lots=obj.component_lots,
+            excluded_material_codes=handled_codes,
+        )
         return await ProductionExecutionService.detail(db, execution)
 
 

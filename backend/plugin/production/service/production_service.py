@@ -357,6 +357,33 @@ class ProductionService:
                 raise errors.ConflictError(msg='ISSUE_LINE_WORK_ORDER_MISMATCH')
             if issue_line.returned_quantity + item.quantity > issue_line.quantity:
                 raise errors.ConflictError(msg='RETURN_QUANTITY_EXCEEDS_ISSUED')
+            from sqlalchemy import func as sa_func
+            from sqlalchemy.exc import OperationalError, ProgrammingError
+
+            try:
+                from backend.plugin.production.enums import StationFeedingStatus
+                from backend.plugin.production.model.feeding import StationMaterialFeeding
+
+                mounted_qty = Decimal(
+                    str(
+                        await db.scalar(
+                            select(sa_func.coalesce(sa_func.sum(StationMaterialFeeding.remaining_quantity), 0)).where(
+                                StationMaterialFeeding.issue_line_id == issue_line.id,
+                                StationMaterialFeeding.status.in_(
+                                    [StationFeedingStatus.ACTIVE, StationFeedingStatus.QUEUED]
+                                ),
+                                StationMaterialFeeding.deleted == 0,
+                            )
+                        )
+                        or 0
+                    )
+                )
+                if issue_line.returned_quantity + item.quantity + mounted_qty > issue_line.quantity:
+                    raise errors.ConflictError(msg='RETURN_EXCEEDS_UNMOUNTED_ISSUE_LINE')
+            except (OperationalError, ProgrammingError) as exc:
+                msg = str(exc).lower()
+                if 'no such table' not in msg and "doesn't exist" not in msg:
+                    raise
             transaction = await inventory_service.post_transaction(
                 db, idempotency_key=f'MATERIAL_RETURN:{document.id}:{index}', transaction_type=StockTransactionType.RETURN,
                 material_id=issue_line.material_id, lot_id=issue_line.lot_id, warehouse_id=issue_line.warehouse_id,

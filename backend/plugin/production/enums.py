@@ -65,3 +65,41 @@ class FaiStatus(StrEnum):
     APPROVED = 'APPROVED'
     REJECTED = 'REJECTED'
     OVERRIDDEN = 'OVERRIDDEN'
+
+
+class FeederSlotStatus(StrEnum):
+    ACTIVE = 'ACTIVE'
+    DISABLED = 'DISABLED'
+
+
+class FeedingShortagePolicy(StrEnum):
+    STRICT = 'STRICT'
+    BACKLOG = 'BACKLOG'
+
+
+class FeedingSourceMode(StrEnum):
+    ISSUE_LINE = 'ISSUE_LINE'
+    LINE_SIDE_STOCK = 'LINE_SIDE_STOCK'
+
+
+class StationFeedingStatus(StrEnum):
+    QUEUED = 'QUEUED'
+    ACTIVE = 'ACTIVE'
+    DEPLETED = 'DEPLETED'
+    UNLOADED = 'UNLOADED'
+
+
+class FeedingTxType(StrEnum):
+    LOAD = 'LOAD'
+    AUTO_CONSUME = 'AUTO_CONSUME'
+    MANUAL_ADJUST = 'MANUAL_ADJUST'
+    UNLOAD = 'UNLOAD'
+    SPLICE = 'SPLICE'
+    TRANSFER_OUT = 'TRANSFER_OUT'
+    TRANSFER_IN = 'TRANSFER_IN'
+
+
+class SpliceResidualAction(StrEnum):
+    ZERO = 'ZERO'
+    SCRAP = 'SCRAP'
+    UNLOAD = 'UNLOAD'

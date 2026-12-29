@@ -11,6 +11,11 @@ from backend.plugin.production.model.esop import (
     FirstArticleInspection,
     WorkOrderOperationEsop,
 )
+from backend.plugin.production.model.feeding import (
+    FeedingTransaction,
+    StationMaterialFeeding,
+    WorkstationFeederSlot,
+)
 from backend.plugin.production.model.packaging import (
     PackagingHandlingUnit, PackagingHandlingUnitContent, PackagingInspection,
     PackagingLabelPrint, PackagingSpecification, PackagingTask, PackagingWeightRecord, PackagingRework, PackagingPalletOperation,
@@ -19,6 +24,7 @@ from backend.plugin.production.model.packaging import (
 __all__ = [
     'EngineeringPolicy', 'EngineeringChange', 'EngineeringAction', 'EngineeringImpact',
     'EsopDocument', 'WorkOrderOperationEsop', 'EsopConfirmation', 'FirstArticleInspection',
+    'WorkstationFeederSlot', 'StationMaterialFeeding', 'FeedingTransaction',
     'MaterialIssue', 'MaterialIssueLine', 'MaterialReturn', 'MaterialReturnLine', 'ProductionReport',
     'WorkOrder', 'WorkOrderMaterialRequirement', 'WorkOrderOperation',
     'MaterialConsumption', 'ProductionExecution',

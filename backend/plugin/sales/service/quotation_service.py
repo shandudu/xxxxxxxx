@@ -199,6 +199,9 @@ class ManufacturingQuotationService:
                 )
             ).all()
         )
+        for p in prior_quotes:
+            if p.customer_id != customer.id or p.product_material_id != product.id:
+                raise errors.ConflictError(msg='QUOTATION_GROUP_SCOPE_MISMATCH')
         version_no = max((p.version_no for p in prior_quotes), default=0) + 1
         for p in prior_quotes:
             if p.status in ('DRAFT', 'SUBMITTED', 'APPROVED'):
@@ -249,9 +252,13 @@ class ManufacturingQuotationService:
             else Decimal('1.000000')
         )
         sorted_tiers = sorted(obj.tiers, key=lambda t: t.min_quantity)
+        prev_max: Decimal | None = None
         for idx, t in enumerate(sorted_tiers, start=1):
             if t.max_quantity is not None and t.max_quantity < t.min_quantity:
                 raise errors.RequestError(msg='QUOTATION_TIER_RANGE_INVALID')
+            if idx > 1 and (prev_max is None or Decimal(str(t.min_quantity)) <= prev_max):
+                raise errors.RequestError(msg='QUOTATION_TIER_OVERLAP')
+            prev_max = Decimal(str(t.max_quantity)) if t.max_quantity is not None else None
             price = (
                 _q6(t.quoted_unit_price)
                 if t.quoted_unit_price is not None
@@ -295,7 +302,10 @@ class ManufacturingQuotationService:
         if quote.status != 'SUBMITTED':
             raise errors.ConflictError(msg='QUOTATION_NOT_SUBMITTED')
         op_id = ManufacturingQuotationService._operator_id()
-        if quote.submitted_by is not None and op_id is not None and quote.submitted_by == op_id:
+        if op_id is not None and (
+            (quote.submitted_by is not None and quote.submitted_by == op_id)
+            or (quote.created_by is not None and quote.created_by == op_id)
+        ):
             raise errors.ConflictError(msg='QUOTATION_APPROVAL_SOD_VIOLATION')
         quote.status = 'APPROVED' if obj.approved else 'REJECTED'
         quote.approved_by = op_id
@@ -419,7 +429,7 @@ class ManufacturingQuotationService:
                             select(KernelStockWipLedger).where(
                                 KernelStockWipLedger.movement_type_code == '601',
                                 KernelStockWipLedger.reference_no.in_(ship_nos),
-                                KernelStockWipLedger.quantity < 0,
+                                KernelStockWipLedger.quantity > 0,
                                 KernelStockWipLedger.deleted == 0,
                             )
                         )

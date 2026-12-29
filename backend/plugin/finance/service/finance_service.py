@@ -361,11 +361,33 @@ class FinanceService:
     async def dispose_fixed_asset(db: AsyncSession, asset_id: int, obj: FixedAssetDisposeRequest) -> FixedAssetDetail:
         asset = await FinanceService._fixed_asset(db, asset_id)
         if asset.status == FixedAssetStatus.SCRAPPED: return await FinanceService._fixed_asset_detail(db, asset.id)
-        period = await FinanceService._period(db, asset.period_id)
-        amount = money(asset.net_value)
-        asset.status = FixedAssetStatus.SCRAPPED; asset.disposed_at = timezone.now(); asset.net_value = Decimal('0')
-        voucher = await FinanceService._fixed_asset_voucher(db, period, 'FIXED_ASSET_DISPOSAL', asset.id, amount, '6602', '资产处置损益', '1601', '固定资产原值', f'固定资产报废 {asset.asset_name}', obj.disposal_date)
-        db.add(FixedAssetTransaction(asset_id=asset.id, transaction_type=FixedAssetTransactionType.DISPOSAL, transaction_date=obj.disposal_date, amount=amount, voucher_id=voucher.id, description=obj.reason or '固定资产报废'))
+        period = await db.scalar(
+            select(FinancePeriod)
+            .where(
+                FinancePeriod.start_date <= obj.disposal_date,
+                FinancePeriod.end_date >= obj.disposal_date,
+                FinancePeriod.deleted == 0,
+            )
+            .order_by(FinancePeriod.id.desc())
+            .limit(1)
+        ) or await FinanceService._period(db, asset.period_id)
+        if period.status == FinancePeriodStatus.CLOSED:
+            raise errors.RequestError(msg='FINANCE_PERIOD_CLOSED')
+        net_amount = money(asset.net_value)
+        accum_dep = money(asset.accumulated_depreciation)
+        orig_value = money(asset.original_value)
+        asset.status = FixedAssetStatus.SCRAPPED
+        asset.disposed_at = timezone.now()
+        asset.net_value = Decimal('0')
+        asset.accumulated_depreciation = Decimal('0')
+        voucher = await FinanceService._fixed_asset_voucher(db, period, 'FIXED_ASSET_DISPOSAL', asset.id, net_amount, '6602', '资产处置损益', '1601', '固定资产原值', f'固定资产报废 {asset.asset_name}', obj.disposal_date)
+        if accum_dep > 0:
+            # Clear 1602 accumulated depreciation against 1601 original value in the same voucher.
+            db.add(GLVoucherLine(voucher_id=voucher.id, line_no=3, account_code='1602', account_name='累计折旧', debit=accum_dep, credit=Decimal('0'), summary=f'冲销累计折旧 {asset.asset_name}'))
+            db.add(GLVoucherLine(voucher_id=voucher.id, line_no=4, account_code='1601', account_name='固定资产原值', debit=Decimal('0'), credit=accum_dep, summary=f'冲销原值 {asset.asset_name}'))
+            voucher.total_debit = money(net_amount + accum_dep)
+            voucher.total_credit = money(net_amount + accum_dep)
+        db.add(FixedAssetTransaction(asset_id=asset.id, transaction_type=FixedAssetTransactionType.DISPOSAL, transaction_date=obj.disposal_date, amount=orig_value, voucher_id=voucher.id, description=obj.reason or '固定资产报废'))
         await db.flush(); return await FinanceService._fixed_asset_detail(db, asset.id)
 
     @staticmethod
@@ -692,10 +714,15 @@ class FinanceService:
                     if total_qty > 0
                     else Decimal('0')
                 )
-        elif total_expected_net > 0 and abs(money(invoice.net_amount) - total_expected_net) <= Decimal('0.000001'):
+        elif total_expected_net > 0:
             allocated_invoice_net = money(Decimal(invoice.net_amount) * line_expected_net / total_expected_net)
         else:
-            allocated_invoice_net = money(invoice.net_amount)
+            total_qty = sum((money(rl.quantity) for rl, _ in pairs), Decimal('0'))
+            allocated_invoice_net = (
+                money(Decimal(invoice.net_amount) * money(receipt_line.quantity) / total_qty)
+                if total_qty > 0
+                else Decimal('0')
+            )
 
         effective_received_qty = (
             money(po_line.received_quantity)

@@ -23,6 +23,9 @@ class RecordMaterialConsumption(SchemaBase):
 class CompleteProductionExecution(SchemaBase):
     good_quantity: Decimal = Field(ge=0, max_digits=18, decimal_places=6)
     scrap_quantity: Decimal = Field(default=Decimal('0'), ge=0, max_digits=18, decimal_places=6)
+    workstation_id: int | None = Field(default=None, ge=1)
+    auto_consume_feeding: bool = True
+    component_lots: dict[str, str] = Field(default_factory=dict)
     remark: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode='after')
@@ -41,6 +44,7 @@ class MaterialConsumptionDetail(SchemaBase):
     issue_line_id: int | None
     material_id: int
     lot_id: int | None
+    feeding_id: int | None = None
     quantity: Decimal
     consumed_at: datetime
     operator_id: int | None

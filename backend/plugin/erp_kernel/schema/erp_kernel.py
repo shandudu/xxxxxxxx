@@ -139,6 +139,7 @@ class ReportBackflushRequest(SchemaBase):
     scrap_qty: Decimal = Field(default=Decimal('0'), ge=0, max_digits=18, decimal_places=6)
     operation_code: str | None = Field(default=None, max_length=60)
     component_lots: dict[str, str] = Field(default_factory=dict)
+    excluded_component_codes: list[str] = Field(default_factory=list)
     post_finished_receipt: bool = True
     fg_location_id: int | None = Field(default=None, ge=1)
     fg_lot_no: str = Field(default='', max_length=100)
