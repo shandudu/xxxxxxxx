@@ -28,5 +28,28 @@
   "confirmed": "采购订单已确认",
   "cancelled": "采购订单已取消",
   "received": "供应商收货已过账并更新库存",
-  "selectOrder": "请先选择一张可收货的采购订单"
+  "selectOrder": "请先选择一张可收货的采购订单",
+  "subcontract": {
+    "title": "委外加工",
+    "createTitle": "新建委外加工单（直连 erp_kernel 单账本）",
+    "required": "请完整选择供应商、加工成品、外协原料并填写工序名",
+    "created": "委外加工单已创建",
+    "confirmed": "委外加工单已确认并建立外协WIP位",
+    "closed": "委外加工单已通过零余料门禁并结案"
+  },
+  "rfq": {
+    "title": "询比价 RFQ",
+    "create": "新建询价单",
+    "addQuote": "录入供应商报价",
+    "required": "请填写询价标题并选择物料",
+    "quoteRequired": "请选择供应商、询价行并填写报价有效期",
+    "awardReasonRequired": "请填写定点选择依据（至少 2 个字符）",
+    "created": "询价单已创建",
+    "published": "询价单已发布",
+    "quoted": "供应商报价已录入（旧版本已自动归档）",
+    "awarded": "已完成比价定点并冻结快照",
+    "converted": "已生成采购订单",
+    "closeConfirm": "确认关闭该询价单？",
+    "cancelConfirm": "确认取消该询价单？"
+  }
 }

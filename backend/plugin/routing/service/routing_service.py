@@ -56,6 +56,19 @@ from backend.utils.timezone import timezone
 
 class RoutingService:
     @staticmethod
+    async def _lock_routing(db: AsyncSession, routing_id: int, **options) -> Routing:
+        from backend.plugin.production.service.engineering_guard import EngineeringGuard
+
+        return await EngineeringGuard.lock_routing(db, routing_id, **options)
+
+    @staticmethod
+    async def _locked_operations(db: AsyncSession, routing_id: int) -> list[RoutingOperation]:
+        return list((await db.scalars(select(RoutingOperation).where(
+            RoutingOperation.routing_id == routing_id, RoutingOperation.deleted == 0,
+        ).order_by(RoutingOperation.sequence_no, RoutingOperation.id).with_for_update()
+         .execution_options(populate_existing=True))).all())
+
+    @staticmethod
     async def _require_operation(db: AsyncSession, operation_id: int, active_only: bool = False) -> Operation:
         item = await routing_repo.get_operation(db, operation_id)
         if not item:
@@ -349,6 +362,9 @@ class RoutingService:
 
     @staticmethod
     async def create_routing(db: AsyncSession, obj: CreateRoutingParam) -> Routing:
+        from backend.plugin.production.service.engineering_guard import EngineeringGuard
+
+        await EngineeringGuard.lock_material(db, obj.product_material_id)
         if await routing_repo.get_routing_by_code(db, obj.routing_code):
             raise errors.ConflictError(msg='ROUTING_CODE_EXISTS')
         if await routing_repo.get_routing_by_product_version(
@@ -362,7 +378,7 @@ class RoutingService:
 
     @staticmethod
     async def update_routing(db: AsyncSession, routing_id: int, obj: UpdateRoutingParam) -> Routing:
-        item = await RoutingService._require_routing(db, routing_id)
+        item = await RoutingService._lock_routing(db, routing_id, for_edit=True, new_product_id=obj.product_material_id)
         await RoutingService._ensure_draft(item)
         if await routing_repo.get_routing_by_code(db, obj.routing_code, exclude_id=routing_id):
             raise errors.ConflictError(msg='ROUTING_CODE_EXISTS')
@@ -417,7 +433,7 @@ class RoutingService:
     async def add_routing_operation(
         db: AsyncSession, routing_id: int, obj: CreateRoutingOperationParam
     ) -> RoutingOperationDetail:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, for_edit=True)
         await RoutingService._ensure_draft(routing)
         if await routing_repo.get_routing_operation_by_sequence(db, routing_id, obj.sequence_no):
             raise errors.ConflictError(msg='ROUTING_SEQUENCE_DUPLICATED')
@@ -433,9 +449,12 @@ class RoutingService:
         routing_operation_id: int,
         obj: UpdateRoutingOperationParam,
     ) -> RoutingOperationDetail:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, for_edit=True)
         await RoutingService._ensure_draft(routing)
-        item = await routing_repo.get_routing_operation(db, routing_id, routing_operation_id)
+        item = await db.scalar(select(RoutingOperation).where(
+            RoutingOperation.id == routing_operation_id, RoutingOperation.routing_id == routing_id,
+            RoutingOperation.deleted == 0,
+        ).with_for_update().execution_options(populate_existing=True))
         if not item:
             raise errors.NotFoundError(msg='ROUTING_OPERATION_NOT_FOUND')
         if await routing_repo.get_routing_operation_by_sequence(
@@ -448,9 +467,12 @@ class RoutingService:
 
     @staticmethod
     async def delete_routing_operation(db: AsyncSession, routing_id: int, routing_operation_id: int) -> None:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, for_edit=True)
         await RoutingService._ensure_draft(routing)
-        item = await routing_repo.get_routing_operation(db, routing_id, routing_operation_id)
+        item = await db.scalar(select(RoutingOperation).where(
+            RoutingOperation.id == routing_operation_id, RoutingOperation.routing_id == routing_id,
+            RoutingOperation.deleted == 0,
+        ).with_for_update().execution_options(populate_existing=True))
         if not item:
             raise errors.NotFoundError(msg='ROUTING_OPERATION_NOT_FOUND')
         item.deleted = item.id
@@ -460,9 +482,9 @@ class RoutingService:
     async def reorder_routing_operations(
         db: AsyncSession, routing_id: int, obj: ReorderRoutingOperationParam
     ) -> list[RoutingOperationDetail]:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, for_edit=True)
         await RoutingService._ensure_draft(routing)
-        items = list(await routing_repo.get_operations(db, routing_id))
+        items = await RoutingService._locked_operations(db, routing_id)
         requested = {entry.routing_operation_id: entry for entry in obj.items}
         if len(items) != len(requested) or {item.id for item in items} != set(requested):
             raise errors.ConflictError(msg='ROUTING_REORDER_INCOMPLETE')
@@ -495,7 +517,7 @@ class RoutingService:
         if routing.effective_from and routing.effective_to and routing.effective_from > routing.effective_to:
             validation_errors.append(RoutingService._issue('ROUTING_EFFECTIVE_DATE_INVALID', '有效期起始时间不能晚于结束时间'))
 
-        items = list(await routing_repo.get_operations(db, routing.id))
+        items = await RoutingService._locked_operations(db, routing.id)
         if not items:
             validation_errors.append(RoutingService._issue('ROUTING_OPERATION_EMPTY', '至少需要配置一道工序'))
             return validation_errors
@@ -534,13 +556,13 @@ class RoutingService:
 
     @staticmethod
     async def validate_routing(db: AsyncSession, routing_id: int) -> RoutingValidationResult:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id)
         validation_errors = await RoutingService._validate_routing(db, routing)
         return RoutingValidationResult(valid=not validation_errors, errors=validation_errors)
 
     @staticmethod
     async def set_default_routing(db: AsyncSession, routing_id: int) -> Routing:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, publication=True)
         await RoutingService._ensure_active(routing)
         candidates = await db.scalars(
             select(Routing).where(
@@ -549,30 +571,34 @@ class RoutingService:
                 Routing.deleted == 0,
                 Routing.id != routing.id,
                 Routing.is_default.is_(True),
-            )
+            ).with_for_update().execution_options(populate_existing=True)
         )
         for candidate in candidates:
             candidate.is_default = False
         routing.is_default = True
+        await db.flush()
         return routing
 
     @staticmethod
     async def activate_routing(
         db: AsyncSession, routing_id: int, obj: ActivateRoutingParam
     ) -> Routing:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, publication=True)
         await RoutingService._ensure_draft(routing)
         validation_errors = await RoutingService._validate_routing(db, routing)
         if validation_errors:
             raise errors.ConflictError(msg='ROUTING_VALIDATION_FAILED', data=[item.model_dump() for item in validation_errors])
         routing.status = RoutingStatus.ACTIVE
+        # Sessions disable autoflush. Persist this state before any subsequent
+        # current-read guard, whether default selection is immediate or later.
+        await db.flush()
         if obj.set_as_default:
             await RoutingService.set_default_routing(db, routing_id)
         return routing
 
     @staticmethod
     async def deactivate_routing(db: AsyncSession, routing_id: int) -> Routing:
-        routing = await RoutingService._require_routing(db, routing_id)
+        routing = await RoutingService._lock_routing(db, routing_id, publication=True)
         await RoutingService._ensure_active(routing)
         routing.status = RoutingStatus.INACTIVE
         routing.is_default = False
@@ -580,7 +606,7 @@ class RoutingService:
 
     @staticmethod
     async def copy_routing(db: AsyncSession, routing_id: int, obj: CopyRoutingParam) -> RoutingDetail:
-        source = await RoutingService._require_routing(db, routing_id)
+        source = await RoutingService._lock_routing(db, routing_id)
         if await routing_repo.get_routing_by_code(db, obj.new_routing_code):
             raise errors.ConflictError(msg='ROUTING_CODE_EXISTS')
         if await routing_repo.get_routing_by_product_version(
@@ -604,7 +630,7 @@ class RoutingService:
                 'remark': obj.remark if obj.remark is not None else source.remark,
             },
         )
-        for item in await routing_repo.get_operations(db, source.id):
+        for item in await RoutingService._locked_operations(db, source.id):
             await routing_repo.create_routing_operation(
                 db,
                 {

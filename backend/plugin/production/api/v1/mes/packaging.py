@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
@@ -12,9 +12,10 @@ from backend.plugin.production.model import (
 )
 from backend.plugin.production.schema.packaging import (
     CreateHandlingUnit, CreatePackagingSpecification, CreatePackagingTask, InspectHandlingUnit,
-    PackagingDashboard, PackagingHandlingUnitDetail, PackagingTaskDetail, PrintPackagingLabel,
+    PackagingDashboard, PackagingHandlingUnitDetail, PackagingTaskDetail, PackagingTaskPage, PackagingLabelDocument, PackagingHistoryPage, PrintPackagingLabel,
     RecordPackagingWeight, ReopenHandlingUnit, ScanPackagingItem, SealHandlingUnit,
     SetPackagingSpecificationStatus,
+    StartPackagingRework, PackagingReworkDetail,
 )
 from backend.plugin.production.service import packaging_service
 
@@ -60,9 +61,16 @@ async def set_specification_status(
 
 @router.get('/tasks', dependencies=view_dependencies)
 async def list_tasks(
-    db: CurrentSession, status: Annotated[str | None, Query(max_length=30)] = None
-) -> ResponseSchemaModel[list[PackagingTaskDetail]]:
-    return response_base.success(data=await packaging_service.list_tasks(db, status))
+    db: CurrentSession, status: Annotated[str | None, Query(max_length=30)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ResponseSchemaModel[PackagingTaskPage]:
+    return response_base.success(data=await packaging_service.list_tasks(db, status, page, size))
+
+
+@router.get('/handling-units/{hu_id}/label-document', dependencies=view_dependencies)
+async def label_document(db: CurrentSession, hu_id: Annotated[int, Path(ge=1)]) -> ResponseSchemaModel[PackagingLabelDocument]:
+    return response_base.success(data=await packaging_service.label_document(db, hu_id))
 
 
 @router.post('/tasks', dependencies=[Depends(RequestPermission('mes:packaging:manage')), DependsRBAC])
@@ -70,6 +78,20 @@ async def create_task(
     db: CurrentSessionTransaction, obj: CreatePackagingTask
 ) -> ResponseSchemaModel[PackagingTaskDetail]:
     return response_base.success(data=await packaging_service.create_task(db, obj))
+
+
+@router.get('/handling-units/{hu_id}/history', dependencies=view_dependencies)
+async def history(
+    db: CurrentSession, hu_id: Annotated[int, Path(ge=1)],
+    kind: Literal['WEIGHT', 'INSPECTION', 'LABEL', 'REWORK', 'SCAN'] = 'WEIGHT',
+    page: Annotated[int, Query(ge=1)] = 1, size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ResponseSchemaModel[PackagingHistoryPage]:
+    return response_base.success(data=await packaging_service.history(db, hu_id, kind, page, size))
+
+
+@router.post('/handling-units/{hu_id}/rework', dependencies=[Depends(RequestPermission('mes:packaging:manage')), DependsRBAC])
+async def start_rework(db: CurrentSessionTransaction, hu_id: Annotated[int, Path(ge=1)], obj: StartPackagingRework) -> ResponseSchemaModel[PackagingReworkDetail]:
+    return response_base.success(data=await packaging_service.start_rework(db, hu_id, obj))
 
 
 @router.get('/tasks/{task_id}', dependencies=view_dependencies)

@@ -264,6 +264,8 @@ class PurchasingService:
         await db.flush()
         from backend.plugin.purchasing.service.supplier_delivery_service import supplier_delivery_service
         await supplier_delivery_service.refresh_order(db, order.id)
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+        await kernel_auto_sync.on_purchase_receipt(db, receipt, receipt_lines, {ln.id: ln for ln in all_lines})
         return PurchasingService._receipt_detail(receipt, receipt_lines)
 
     @staticmethod

@@ -55,6 +55,8 @@ class InventoryService:
             return existing
         if quantity_delta == 0:
             raise errors.RequestError(msg='ZERO_STOCK_TRANSACTION')
+        from backend.plugin.inventory.service.hu_stock_guard import HuStockGuard
+        await HuStockGuard.lock_materials(db, [material_id])
         if lot_id is not None and quantity_delta < 0 and transaction_type in (
             StockTransactionType.ISSUE,
             StockTransactionType.SHIPMENT,
@@ -76,6 +78,8 @@ class InventoryService:
             raise errors.ConflictError(msg='INSUFFICIENT_STOCK')
         if next_quantity < balance.reserved_quantity:
             raise errors.ConflictError(msg='QUANTITY_BELOW_RESERVED')
+        if quantity_delta < 0:
+            await HuStockGuard.protect_reduction(db, material_id, lot_id, warehouse_id, location_id, next_quantity)
         balance.quantity = next_quantity
         balance.version += 1
         transaction = StockTransaction(
@@ -96,6 +100,10 @@ class InventoryService:
         )
         db.add(transaction)
         await db.flush()
+        if transaction_type == StockTransactionType.SCRAP and quantity_delta < 0:
+            from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+            await kernel_auto_sync.on_stock_scrap(db, transaction)
         return transaction
 
     @staticmethod
@@ -170,16 +178,23 @@ class InventoryService:
         movement.posted_at = timezone.now()
         movement.posted_by = operator_id
         await db.flush()
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_stock_transfer(db, movement, lines)
         return StockMovementDetail.model_validate(movement).model_copy(update={'lines': lines})
 
     @staticmethod
     async def post_adjustment(db: AsyncSession, obj: StockAdjustmentConfig, operator_id: int | None = None) -> StockTransaction:
-        return await InventoryService.post_transaction(
+        tx = await InventoryService.post_transaction(
             db, idempotency_key=f'ADJUSTMENT:{obj.idempotency_key}', transaction_type=StockTransactionType.ADJUSTMENT,
             material_id=obj.material_id, lot_id=obj.lot_id, warehouse_id=obj.warehouse_id,
             location_id=obj.location_id, quantity_delta=obj.quantity_delta, reference_type='STOCK_ADJUSTMENT',
             reference_no=obj.reference_no, remark=obj.remark, operator_id=operator_id,
         )
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_stock_adjustment(db, tx)
+        return tx
 
 
 inventory_service = InventoryService()

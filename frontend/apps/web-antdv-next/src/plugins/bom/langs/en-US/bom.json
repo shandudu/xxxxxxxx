@@ -80,5 +80,14 @@
     "deactivated": "BOM deactivated",
     "defaultSet": "Default BOM switched",
     "copied": "BOM version copied"
+  },
+  "substitute": {
+    "title": "Substitute Materials & Trace",
+    "required": "Select both original and substitute materials",
+    "created": "Directional substitute rule created (draft)",
+    "submitted": "Substitute rule submitted for approval",
+    "approved": "Substitute rule approved",
+    "rejected": "Substitute rule rejected",
+    "disabled": "Substitute rule disabled (frozen work orders preserved)"
   }
 }

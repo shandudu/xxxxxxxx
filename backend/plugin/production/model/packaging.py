@@ -120,6 +120,24 @@ class PackagingHandlingUnit(Base):
     remark: Mapped[str | None] = mapped_column(UniversalText, default=None)
 
 
+class PackagingPalletOperation(Base):
+    """Immutable membership facts; ungrouping never erases delivery history."""
+
+    __tablename__ = 'mes_packaging_pallet_operation'
+    __table_args__ = (
+        sa.ForeignKeyConstraint(['pallet_id'], ['mes_packaging_handling_unit.id'], name='fk_pallet_operation_hu'),
+        sa.UniqueConstraint('idempotency_key', name='uk_pallet_operation_key'),
+    )
+    id: Mapped[id_key] = mapped_column(init=False)
+    pallet_id: Mapped[int] = mapped_column(sa.BigInteger)
+    operation: Mapped[str] = mapped_column(sa.String(20))
+    idempotency_key: Mapped[str] = mapped_column(sa.String(180))
+    fingerprint: Mapped[str] = mapped_column(sa.String(64))
+    members: Mapped[list[dict]] = mapped_column(sa.JSON)
+    reason: Mapped[str | None] = mapped_column(sa.String(500), default=None)
+    operated_by: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
+
+
 class PackagingHandlingUnitContent(Base):
     """Immutable scan line linking a HU to a lot or serial."""
 
@@ -189,6 +207,28 @@ class PackagingInspection(Base):
     label_passed: Mapped[bool] = mapped_column(default=True, server_default=sa.true())
     inspected_by: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
     notes: Mapped[str | None] = mapped_column(UniversalText, default=None)
+
+
+class PackagingRework(Base):
+    """Immutable start facts linking a failed inspection to its reinspection."""
+
+    __tablename__ = 'mes_packaging_rework'
+    __table_args__ = (
+        sa.ForeignKeyConstraint(['hu_id'], ['mes_packaging_handling_unit.id'], name='fk_packaging_rework_hu'),
+        sa.ForeignKeyConstraint(['failed_inspection_id'], ['mes_packaging_inspection.id'], name='fk_packaging_rework_failed'),
+        sa.ForeignKeyConstraint(['reinspection_id'], ['mes_packaging_inspection.id'], name='fk_packaging_rework_reinspection'),
+        sa.UniqueConstraint('failed_inspection_id', name='uk_packaging_rework_failed'),
+        sa.UniqueConstraint('idempotency_key', name='uk_packaging_rework_key'),
+    )
+    id: Mapped[id_key] = mapped_column(init=False)
+    hu_id: Mapped[int] = mapped_column(sa.BigInteger)
+    failed_inspection_id: Mapped[int] = mapped_column(sa.BigInteger)
+    idempotency_key: Mapped[str] = mapped_column(sa.String(180))
+    reason: Mapped[str] = mapped_column(sa.String(500))
+    instructions: Mapped[str] = mapped_column(sa.String(2000))
+    started_by: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
+    reinspection_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
+    completed_at: Mapped[datetime | None] = mapped_column(TimeZone, default=None)
 
 
 class PackagingLabelPrint(Base):

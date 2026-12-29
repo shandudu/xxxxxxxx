@@ -128,6 +128,7 @@ class MaterialIssueLine(Base):
         sa.ForeignKeyConstraint(['warehouse_id'], ['mes_warehouse.id'], name='fk_material_issue_line_warehouse'),
         sa.ForeignKeyConstraint(['location_id'], ['mes_location.id'], name='fk_material_issue_line_location'),
         sa.ForeignKeyConstraint(['stock_transaction_id'], ['mes_stock_transaction.id'], name='fk_material_issue_line_stock_tx'),
+        sa.Index('idx_mes_material_issue_line_sub_approval', 'substitute_approval_id'),
         {'comment': 'MES production issue lines'},
     )
     id: Mapped[id_key] = mapped_column(init=False)
@@ -140,6 +141,7 @@ class MaterialIssueLine(Base):
     stock_transaction_id: Mapped[int] = mapped_column(sa.BigInteger)
     lot_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
     returned_quantity: Mapped[Decimal] = mapped_column(sa.Numeric(18, 6), default=Decimal('0'), server_default='0')
+    substitute_approval_id: Mapped[int | None] = mapped_column(sa.BigInteger, default=None)
 
 
 class MaterialReturn(Base):

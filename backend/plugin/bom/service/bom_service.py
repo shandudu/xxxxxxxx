@@ -40,6 +40,20 @@ class BomService:
     max_tree_depth = 20
 
     @staticmethod
+    async def _lock_bom(db: AsyncSession, bom_id: int, **options) -> Bom:
+        # Import at call time: production services depend on BOM models.
+        from backend.plugin.production.service.engineering_guard import EngineeringGuard
+
+        return await EngineeringGuard.lock_bom(db, bom_id, **options)
+
+    @staticmethod
+    async def _locked_items(db: AsyncSession, bom_id: int) -> list[BomItem]:
+        return list((await db.scalars(select(BomItem).where(
+            BomItem.bom_id == bom_id, BomItem.deleted == 0,
+        ).order_by(BomItem.line_no, BomItem.id).with_for_update()
+         .execution_options(populate_existing=True))).all())
+
+    @staticmethod
     async def _require_bom(db: AsyncSession, bom_id: int) -> Bom:
         bom = await bom_repo.get(db, bom_id)
         if not bom:
@@ -176,6 +190,9 @@ class BomService:
 
     @staticmethod
     async def create_bom(db: AsyncSession, obj: CreateBomParam) -> Bom:
+        from backend.plugin.production.service.engineering_guard import EngineeringGuard
+
+        await EngineeringGuard.lock_material(db, obj.product_material_id)
         if await bom_repo.get_by_code(db, obj.bom_code):
             raise errors.ConflictError(msg='BOM_CODE_EXISTS')
         if await bom_repo.get_by_product_version(db, obj.product_material_id, obj.bom_version):
@@ -185,7 +202,7 @@ class BomService:
 
     @staticmethod
     async def update_bom(db: AsyncSession, bom_id: int, obj: UpdateBomParam) -> Bom:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, for_edit=True, new_product_id=obj.product_material_id)
         await BomService._ensure_draft(bom)
         if await bom_repo.get_by_code(db, obj.bom_code, exclude_id=bom_id):
             raise errors.ConflictError(msg='BOM_CODE_EXISTS')
@@ -279,7 +296,7 @@ class BomService:
         if bom.effective_from and bom.effective_to and bom.effective_from > bom.effective_to:
             validation_errors.append('BOM_INVALID_EFFECTIVE_DATE')
 
-        items = list(await bom_repo.get_items(db, bom.id))
+        items = await BomService._locked_items(db, bom.id)
         if not items:
             validation_errors.append('BOM_ITEMS_EMPTY')
         component_ids: set[int] = set()
@@ -305,17 +322,17 @@ class BomService:
 
     @staticmethod
     async def validate_bom(db: AsyncSession, bom_id: int) -> BomValidationResult:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id)
         validation_errors = await BomService._validate_bom(db, bom)
         return BomValidationResult(valid=not validation_errors, errors=validation_errors)
 
     @staticmethod
     async def add_item(db: AsyncSession, bom_id: int, obj: CreateBomItemParam) -> BomItem:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, for_edit=True)
         await BomService._ensure_draft(bom)
         if await bom_repo.get_item_by_line_no(db, bom_id, obj.line_no):
             raise errors.ConflictError(msg='BOM_LINE_NO_EXISTS')
-        existing_items = await bom_repo.get_items(db, bom_id)
+        existing_items = await BomService._locked_items(db, bom_id)
         if any(item.component_material_id == obj.component_material_id for item in existing_items):
             raise errors.ConflictError(msg='BOM_COMPONENT_DUPLICATED')
         data = await BomService._validate_item_reference(db, bom.product_material_id, obj)
@@ -325,14 +342,16 @@ class BomService:
 
     @staticmethod
     async def update_item(db: AsyncSession, bom_id: int, item_id: int, obj: UpdateBomItemParam) -> BomItem:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, for_edit=True)
         await BomService._ensure_draft(bom)
-        item = await bom_repo.get_item(db, bom_id, item_id)
+        item = await db.scalar(select(BomItem).where(
+            BomItem.id == item_id, BomItem.bom_id == bom_id, BomItem.deleted == 0,
+        ).with_for_update().execution_options(populate_existing=True))
         if not item:
             raise errors.NotFoundError(msg='BOM_ITEM_NOT_FOUND')
         if await bom_repo.get_item_by_line_no(db, bom_id, obj.line_no, exclude_id=item_id):
             raise errors.ConflictError(msg='BOM_LINE_NO_EXISTS')
-        existing_items = await bom_repo.get_items(db, bom_id)
+        existing_items = await BomService._locked_items(db, bom_id)
         if any(
             other.id != item_id and other.component_material_id == obj.component_material_id for other in existing_items
         ):
@@ -346,9 +365,11 @@ class BomService:
 
     @staticmethod
     async def delete_item(db: AsyncSession, bom_id: int, item_id: int) -> None:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, for_edit=True)
         await BomService._ensure_draft(bom)
-        item = await bom_repo.get_item(db, bom_id, item_id)
+        item = await db.scalar(select(BomItem).where(
+            BomItem.id == item_id, BomItem.bom_id == bom_id, BomItem.deleted == 0,
+        ).with_for_update().execution_options(populate_existing=True))
         if not item:
             raise errors.NotFoundError(msg='BOM_ITEM_NOT_FOUND')
         item.deleted = item.id
@@ -356,7 +377,7 @@ class BomService:
 
     @staticmethod
     async def copy_bom(db: AsyncSession, bom_id: int, obj: CopyBomParam) -> BomDetail:
-        source = await BomService._require_bom(db, bom_id)
+        source = await BomService._lock_bom(db, bom_id)
         if await bom_repo.get_by_code(db, obj.new_bom_code):
             raise errors.ConflictError(msg='BOM_CODE_EXISTS')
         if await bom_repo.get_by_product_version(db, source.product_material_id, obj.new_version):
@@ -375,7 +396,7 @@ class BomService:
                 'remark': obj.remark if obj.remark is not None else source.remark,
             },
         )
-        for source_item in await bom_repo.get_items(db, source.id):
+        for source_item in await BomService._locked_items(db, source.id):
             await bom_repo.create_item(
                 db,
                 {
@@ -395,17 +416,18 @@ class BomService:
 
     @staticmethod
     async def activate_bom(db: AsyncSession, bom_id: int) -> Bom:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, publication=True)
         await BomService._ensure_draft(bom)
         validation = await BomService._validate_bom(db, bom)
         if validation:
             raise errors.ConflictError(msg='BOM_VALIDATION_FAILED', data=validation)
         bom.status = BomStatus.ACTIVE
+        await db.flush()
         return bom
 
     @staticmethod
     async def deactivate_bom(db: AsyncSession, bom_id: int) -> Bom:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, publication=True)
         await BomService._ensure_active(bom)
         bom.status = BomStatus.INACTIVE
         bom.is_default = False
@@ -413,7 +435,7 @@ class BomService:
 
     @staticmethod
     async def set_default_bom(db: AsyncSession, bom_id: int) -> Bom:
-        bom = await BomService._require_bom(db, bom_id)
+        bom = await BomService._lock_bom(db, bom_id, publication=True)
         await BomService._ensure_active(bom)
         candidates = await db.scalars(
             select(Bom).where(
@@ -421,11 +443,12 @@ class BomService:
                 Bom.deleted == 0,
                 Bom.id != bom.id,
                 Bom.is_default.is_(True),
-            )
+            ).with_for_update().execution_options(populate_existing=True)
         )
         for candidate in candidates:
             candidate.is_default = False
         bom.is_default = True
+        await db.flush()
         return bom
 
     @staticmethod

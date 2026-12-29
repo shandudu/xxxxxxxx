@@ -1,0 +1,15 @@
+[plugin]
+summary = "SAP-inspired unified ERP+MOM ledger, backflush and WIP settlement kernel"
+version = "0.1.0"
+description = "Unified stock/WIP movement engine, Mini-OBYC account determination, Mini-ACDOCA universal journal, line-side backflush, and offcut/scrap WIP zeroing"
+author = "fba"
+tags = ["other"]
+database = ["mysql", "postgresql"]
+depends_on = []
+
+[app]
+extend = "admin"
+
+[api.erp_kernel]
+prefix = "/kernel"
+tags = "ERP+MOM Unified Kernel"

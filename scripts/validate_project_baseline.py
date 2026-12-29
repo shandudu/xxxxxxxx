@@ -19,6 +19,7 @@ REQUIRED_BACKEND_PLUGINS = {
     'costing',
     'finance',
     'equipment',
+    'erp_kernel',
     'inventory',
     'maintenance',
     'material',
@@ -35,6 +36,16 @@ REQUIRED_BACKEND_PLUGINS = {
 }
 
 REQUIRED_DOCS = {
+    'docs/README.md',
+    'docs/ERP_KERNEL_UNIFIED_LEDGER_PRD_V1.0.md',
+    'docs/ENGINEERING_CHANGE_ECO_PRD_V1.0.md',
+    'docs/ESOP_FIRST_ARTICLE_INSPECTION_PRD_V1.0.md',
+    'docs/SUBCONTRACTING_CLOSED_LOOP_PRD_V1.0.md',
+    'docs/PURCHASING_RFQ_QUOTATION_PRD_V1.0.md',
+    'docs/SUBSTITUTE_MATERIAL_APPROVAL_PRD_V1.0.md',
+    'docs/IPQC_SPC_CONTROL_PLAN_PRD_V1.0.md',
+    'docs/IOT_DEVICE_INGESTION_OEE_RECONCILIATION_PRD_V1.0.md',
+    'docs/MANUFACTURING_QUOTATION_MARGIN_PRD_V1.0.md',
     'docs/ERP_MES_PROJECT_MASTER_PLAN_V1.0.md',
     'docs/SALES_ORDER_ATP_CTP_PROMISE_PRD_V1.0.md',
     'docs/MRP_NET_REQUIREMENT_ACTION_PRD_V1.0.md',
@@ -70,6 +81,25 @@ def check_paths() -> list[str]:
         'scripts/validate_manufacturing_happy_path_rollback.py',
         'scripts/validate_route_permissions.py',
         'scripts/validate_project_acceptance.py',
+        'scripts/validate_erp_kernel_mysql.py',
+        'scripts/validate_unified_closed_loop_mysql.py',
+        'scripts/validate_engineering_change_mysql.py',
+        'scripts/validate_engineering_permissions_mysql.py',
+        'docs/sql/engineering_change_permissions.sql',
+        'scripts/validate_esop_fai_mysql.py',
+        'docs/sql/esop_fai_permissions.sql',
+        'scripts/validate_subcontracting_mysql.py',
+        'docs/sql/subcontracting_permissions.sql',
+        'scripts/validate_rfq_mysql.py',
+        'docs/sql/rfq_permissions.sql',
+        'scripts/validate_substitute_material_mysql.py',
+        'docs/sql/substitute_material_permissions.sql',
+        'scripts/validate_spc_mysql.py',
+        'docs/sql/spc_ipqc_permissions.sql',
+        'scripts/validate_iot_device_mysql.py',
+        'docs/sql/iot_device_ingestion_permissions.sql',
+        'scripts/validate_manufacturing_quotation_mysql.py',
+        'docs/sql/manufacturing_quotation_permissions.sql',
         'scripts/validate_costing_margin_rollback.py',
         'scripts/validate_finance_rollback.py',
         'scripts/validate_finance_automation_rollback.py',
@@ -85,7 +115,7 @@ def check_paths() -> list[str]:
     return errors
 
 
-def check_mysql_compose() -> list[str]:
+def check_mysql_compose(*, repository_only: bool = False) -> list[str]:
     errors: list[str] = []
     compose = (ROOT / 'docker-compose.yml').read_text(encoding='utf-8')
     if 'fba_mysql:' not in compose or 'image: mysql:8.0.41' not in compose:
@@ -94,7 +124,11 @@ def check_mysql_compose() -> list[str]:
         errors.append('docker-compose.yml still contains an active PostgreSQL service')
     if 'wait-for-it -s fba_mysql:3306' not in compose:
         errors.append('fba_server must wait for fba_mysql:3306')
+    if repository_only:
+        return errors
     env_file = ROOT / 'deploy' / 'backend' / 'docker-compose' / '.env.server'
+    if not env_file.exists():
+        return [*errors, 'missing local Compose .env.server; configure deployment or use --repository-only']
     env_text = env_file.read_text(encoding='utf-8')
     if "MYSQL_HOST='fba_mysql'" not in env_text:
         errors.append('.env.server must use MYSQL_HOST=fba_mysql inside Compose')
@@ -106,9 +140,10 @@ def check_mysql_compose() -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description='Validate the ERP/MES project delivery baseline')
     parser.add_argument('--quiet', action='store_true', help='only print failures')
+    parser.add_argument('--repository-only', action='store_true', help='check tracked source only, not private deployment environment files')
     args = parser.parse_args()
 
-    errors = [*check_paths(), *check_mysql_compose()]
+    errors = [*check_paths(), *check_mysql_compose(repository_only=args.repository_only)]
     if errors:
         for error in errors:
             print(f'ERROR: {error}')
@@ -118,6 +153,8 @@ def main() -> int:
         print(f'OK: project baseline ({len(REQUIRED_BACKEND_PLUGINS)} backend business plugins)')
         print(f'OK: delivery docs ({len(REQUIRED_DOCS)} required PRD/plan files)')
         print('OK: Docker Compose uses MySQL 8 on port 3306')
+        if args.repository_only:
+            print('SKIPPED: private deployment environment validation (repository-only mode)')
     return 0
 
 

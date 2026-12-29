@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import Request
@@ -137,7 +138,18 @@ def filter_data_permission(  # ruff:ignore[complex-structure]
                 """类型转换"""
                 try:
                     if value in template_variable_keys:
-                        return _column_type(template_resolvers[value])
+                        resolved = template_resolvers[value]
+                        if callable(resolved):
+                            resolved = resolved()
+                        if resolved is None:
+                            return None
+                        if isinstance(resolved, datetime) and _column_type is date:
+                            return resolved.date()
+                        if type(resolved) is _column_type or (
+                            isinstance(resolved, _column_type) and _column_type is not date
+                        ):
+                            return resolved
+                        return _column_type(resolved) if _column_type is not str else str(resolved)
                     return _column_type(value) if _column_type is not str else value
                 except (ValueError, TypeError):
                     return value
@@ -145,23 +157,29 @@ def filter_data_permission(  # ruff:ignore[complex-structure]
             condition = None
             match data_rule.expression:
                 case RoleDataRuleExpressionType.eq:
-                    condition = column_obj == cast_value(data_rule.value)
+                    val = cast_value(data_rule.value)
+                    condition = column_obj == val if val is not None else or_(1 != 1)
                 case RoleDataRuleExpressionType.ne:
-                    condition = column_obj != cast_value(data_rule.value)
+                    val = cast_value(data_rule.value)
+                    condition = column_obj != val if val is not None else or_(1 != 1)
                 case RoleDataRuleExpressionType.gt:
-                    condition = column_obj > cast_value(data_rule.value)
+                    val = cast_value(data_rule.value)
+                    condition = column_obj > val if val is not None else or_(1 != 1)
                 case RoleDataRuleExpressionType.ge:
-                    condition = column_obj >= cast_value(data_rule.value)
+                    val = cast_value(data_rule.value)
+                    condition = column_obj >= val if val is not None else or_(1 != 1)
                 case RoleDataRuleExpressionType.lt:
-                    condition = column_obj < cast_value(data_rule.value)
+                    val = cast_value(data_rule.value)
+                    condition = column_obj < val if val is not None else or_(1 != 1)
                 case RoleDataRuleExpressionType.le:
-                    condition = column_obj <= cast_value(data_rule.value)
+                    val = cast_value(data_rule.value)
+                    condition = column_obj <= val if val is not None else or_(1 != 1)
                 case RoleDataRuleExpressionType.in_:
-                    values = [cast_value(v.strip()) for v in data_rule.value.split(',')]
-                    condition = column_obj.in_(values)
+                    values = [v for v in (cast_value(item.strip()) for item in data_rule.value.split(',')) if v is not None]
+                    condition = column_obj.in_(values) if values else or_(1 != 1)
                 case RoleDataRuleExpressionType.not_in:
-                    values = [cast_value(v.strip()) for v in data_rule.value.split(',')]
-                    condition = column_obj.not_in(values)
+                    values = [v for v in (cast_value(item.strip()) for item in data_rule.value.split(',')) if v is not None]
+                    condition = column_obj.not_in(values) if values else or_(1 != 1)
 
             # 根据运算符添加到对应列表
             if condition is not None:

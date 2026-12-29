@@ -9,6 +9,8 @@ import { Page } from '@vben/common-ui';
 import { message, Modal } from 'antdv-next';
 
 import { $t } from '#/locales';
+import RfqPanel from './rfq.vue';
+import SubcontractPanel from './subcontract.vue';
 import { getMaterialOptionsApi } from '../../material/api';
 import { getWarehouseListApi, getWarehouseTreeApi } from '../../warehouse/api';
 import {
@@ -168,6 +170,12 @@ onMounted(async () => { await loadOptions(); await loadData(); });
               <a-table-column :title="$t('purchasing.status')" data-index="status" />
               <a-table-column :title="$t('inventory.occurredAt')" data-index="created_time" />
             </a-table>
+          </a-tab-pane>
+          <a-tab-pane key="subcontract" :tab="$t('purchasing.subcontract.title')">
+            <SubcontractPanel />
+          </a-tab-pane>
+          <a-tab-pane key="rfq" :tab="$t('purchasing.rfq.title')">
+            <RfqPanel />
           </a-tab-pane>
         </a-tabs>
       </a-card>

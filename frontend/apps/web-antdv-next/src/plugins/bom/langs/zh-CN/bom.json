@@ -80,5 +80,14 @@
     "deactivated": "BOM已停用",
     "defaultSet": "默认BOM已切换",
     "copied": "BOM版本已复制"
+  },
+  "substitute": {
+    "title": "替代料审批与追溯",
+    "required": "请选择原物料与替代料",
+    "created": "有方向替代关系已创建（草稿）",
+    "submitted": "替代关系已提交工程审批",
+    "approved": "替代关系已批准生效",
+    "rejected": "替代关系已驳回",
+    "disabled": "替代关系已停用（已冻结工单不受影响）"
   }
 }

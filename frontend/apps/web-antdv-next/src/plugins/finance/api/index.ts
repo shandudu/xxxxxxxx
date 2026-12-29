@@ -25,6 +25,7 @@ export const autoApInvoiceApi=(receiptId:number,data:Record<string,any>)=>reques
 export const runClosingCheckApi=(periodId:number)=>requestClient.post<ClosingCheck[]>(`${baseUrl}/periods/${periodId}/closing/check`);
 export const closeFinancePeriodApi=(periodId:number)=>requestClient.post(`${baseUrl}/periods/${periodId}/closing/close`);
 export const syncTaxInvoicesApi=(periodId:number)=>requestClient.post(`${baseUrl}/tax/invoices/sync`,{period_id:periodId});
+export const getCashFlowForecastApi=(periodId:number)=>requestClient.get<CashFlowForecast>(`${baseUrl}/cash-flow/forecast`,{params:{period_id:periodId}});
 export const rebuildCashFlowForecastApi=(periodId:number)=>requestClient.post<CashFlowForecast>(`${baseUrl}/cash-flow/forecast/rebuild`,null,{params:{period_id:periodId}});
 export const getBudgetsApi=(periodId?:number)=>requestClient.get<Budget[]>(`${baseUrl}/budgets`,{params:{period_id:periodId}});
 export const approveBudgetApi=(budgetId:number)=>requestClient.post<Budget>(`${baseUrl}/budgets/${budgetId}/approve`);

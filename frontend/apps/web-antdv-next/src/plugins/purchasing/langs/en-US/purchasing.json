@@ -28,5 +28,28 @@
   "confirmed": "Purchase order confirmed",
   "cancelled": "Purchase order cancelled",
   "received": "Supplier receipt posted and inventory updated",
-  "selectOrder": "Select a receivable purchase order first"
+  "selectOrder": "Select a receivable purchase order first",
+  "subcontract": {
+    "title": "Subcontracting",
+    "createTitle": "New Subcontract Order (Synced to erp_kernel)",
+    "required": "Select supplier, product, raw material and enter process name",
+    "created": "Subcontract order created",
+    "confirmed": "Subcontract order confirmed and WIP location ensured",
+    "closed": "Subcontract order passed zero-vendor-stock gate and closed"
+  },
+  "rfq": {
+    "title": "RFQ & Quotations",
+    "create": "New RFQ",
+    "addQuote": "Submit Quotation",
+    "required": "Enter RFQ title and select a material",
+    "quoteRequired": "Select supplier, RFQ line and enter valid-until date",
+    "awardReasonRequired": "Enter selection reason (at least 2 chars)",
+    "created": "RFQ created",
+    "published": "RFQ published",
+    "quoted": "Supplier quotation recorded (previous version superseded)",
+    "awarded": "Award decided and snapshot frozen",
+    "converted": "Converted to Purchase Order",
+    "closeConfirm": "Close this RFQ?",
+    "cancelConfirm": "Cancel this RFQ?"
+  }
 }

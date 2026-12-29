@@ -1,6 +1,10 @@
 __pycache__/
 .env
-alembic/versions/
+alembic/versions/*
+!alembic/versions/2026-09-28_01-00-00-t0p3k5m7n9r1_add_packaging_rework.py
+!alembic/versions/2026-09-30_01-00-00-u1h4s6p8q0r2_add_hu_picking_shipping.py
+!alembic/versions/2026-09-30_02-00-00-v2p5a7l9t1m3_add_pallet_delivery.py
+!alembic/versions/2026-09-30_03-00-00-w3e6c8o0a2p4_add_engineering_change.py
 static/media/
 *.log
 celerybeat-schedule.*

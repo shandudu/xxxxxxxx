@@ -17,3 +17,11 @@ tags = "MES production"
 [api.packaging]
 prefix = "/packaging"
 tags = "MES finished-goods packaging"
+
+[api.eco]
+prefix = "/eco"
+tags = "MES engineering change control"
+
+[api.esop]
+prefix = "/esop"
+tags = "MES eSOP and first article inspection"

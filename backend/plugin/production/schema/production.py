@@ -87,6 +87,7 @@ class MaterialIssueLineConfig(SchemaBase):
     warehouse_id: int = Field(ge=1)
     location_id: int = Field(ge=1)
     quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
+    substitute_approval_id: int | None = Field(default=None, ge=1)
 
 
 class CreateMaterialIssue(SchemaBase):
@@ -107,6 +108,7 @@ class MaterialIssueLineDetail(SchemaBase):
     quantity: Decimal
     returned_quantity: Decimal
     stock_transaction_id: int
+    substitute_approval_id: int | None = None
 
 
 class MaterialIssueDetail(SchemaBase):

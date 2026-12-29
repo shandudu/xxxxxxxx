@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { Page } from '@vben/common-ui';
 import { message } from 'antdv-next';
 
-import { getOperationsApi, type OperationItem } from '../../routing/api';
+import { getOperationOptionsApi, type OperationOption } from '../../routing/api';
 import {
   checkWorkforceAccessApi,
   getJobTypesApi,
@@ -54,7 +54,7 @@ const rosters = ref<WorkerRoster[]>([]);
 const shifts = ref<Shift[]>([]);
 const users = ref<UserOption[]>([]);
 const centers = ref<WorkCenterOption[]>([]);
-const operations = ref<OperationItem[]>([]);
+const operations = ref<OperationOption[]>([]);
 const accessResult = ref<AccessCheckResult>();
 const checkForm = reactive<Record<string, any>>({ user_id: undefined, operation_id: undefined, work_center_id: undefined });
 const form = reactive<Record<string, any>>({});
@@ -74,7 +74,7 @@ const userName = (id:number) => { const row = users.value.find((item) => item.id
 const jobName = (id:number) => jobs.value.find((item) => item.id === id)?.job_name || `#${id}`;
 const levelName = (id:number) => levels.value.find((item) => item.id === id)?.level_name || `#${id}`;
 const centerName = (id?:number) => centers.value.find((item) => item.id === id)?.name || (id ? `#${id}` : '全部工作中心');
-const operationName = (id?:number) => operations.value.find((item) => item.id === id)?.operation_name || (id ? `#${id}` : '全部工序');
+const operationName = (id?:number) => operations.value.find((item) => item.id === id)?.name || (id ? `#${id}` : '全部工序');
 const shiftName = (id:number) => shifts.value.find((item) => item.id === id)?.shift_name || `#${id}`;
 
 async function load() {
@@ -83,10 +83,10 @@ async function load() {
     const [d,j,l,s,c,r,a,ro,sh,u,w,o] = await Promise.all([
       getWorkforceDashboardApi(), getJobTypesApi(), getSkillLevelsApi(), getWorkerSkillsApi(),
       getWorkerCertificatesApi(), getPositionRulesApi(), getWorkerAuthorizationsApi(), getWorkerRostersApi(),
-      getShiftsApi(), getUserOptionsApi(), getWorkCenterOptionsApi(), getOperationsApi({ page:1, size:500, status:'ACTIVE' }),
+      getShiftsApi(), getUserOptionsApi(), getWorkCenterOptionsApi(), getOperationOptionsApi({ status:'ACTIVE' }),
     ]);
     dashboard.value=d; jobs.value=j; levels.value=l; skills.value=s; certificates.value=c; rules.value=r;
-    authorizations.value=a; rosters.value=ro; shifts.value=sh; users.value=u.items; centers.value=w; operations.value=o.items;
+    authorizations.value=a; rosters.value=ro; shifts.value=sh; users.value=u.items; centers.value=w; operations.value=o;
   } finally { loading.value = false; }
 }
 
@@ -160,7 +160,7 @@ onMounted(load);
             <a-table :data-source="rules" row-key="id" size="small" :pagination="false"><a-table-column title="规则" data-index="rule_name" /><a-table-column title="工种" key="job"><!-- @vue-ignore antdv-next column slot typing omits the runtime record payload --><template #default="{record}">{{ jobName(record.job_type_id) }}</template></a-table-column><a-table-column title="最低等级" key="level"><!-- @vue-ignore antdv-next column slot typing omits the runtime record payload --><template #default="{record}">{{ levelName(record.minimum_skill_level_id) }}</template></a-table-column><a-table-column title="范围" key="scope"><!-- @vue-ignore antdv-next column slot typing omits the runtime record payload --><template #default="{record}">{{ centerName(record.work_center_id) }} / {{ operationName(record.operation_id) }}</template></a-table-column><a-table-column title="必需证书" data-index="required_certificate_type" /><a-table-column title="授权/排班" key="checks"><!-- @vue-ignore antdv-next column slot typing omits the runtime record payload --><template #default="{record}">{{ record.require_authorization ? '需授权' : '免授权' }} / {{ record.require_roster ? '需排班' : '免排班' }}</template></a-table-column><a-table-column title="状态" data-index="status" /></a-table>
           </a-tab-pane>
           <a-tab-pane key="check" tab="准入预检">
-            <a-form layout="inline"><a-form-item label="人员"><a-select v-model:value="checkForm.user_id" class="w-56" :options="users.map(i=>({label:userName(i.id),value:i.id}))" /></a-form-item><a-form-item label="工序"><a-select v-model:value="checkForm.operation_id" show-search class="w-56" :options="operations.map(i=>({label:i.operation_name,value:i.id}))" /></a-form-item><a-form-item label="工作中心"><a-select v-model:value="checkForm.work_center_id" show-search class="w-56" :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-button type="primary" @click="checkAccess">执行预检</a-button></a-form>
+            <a-form layout="inline"><a-form-item label="人员"><a-select v-model:value="checkForm.user_id" class="w-56" :options="users.map(i=>({label:userName(i.id),value:i.id}))" /></a-form-item><a-form-item label="工序"><a-select v-model:value="checkForm.operation_id" show-search option-filter-prop="label" class="w-56" :options="operations.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="工作中心"><a-select v-model:value="checkForm.work_center_id" show-search option-filter-prop="label" class="w-56" :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-button type="primary" @click="checkAccess">执行预检</a-button></a-form>
             <a-alert v-if="accessResult" class="mt-4" :type="accessResult.allowed ? 'success' : 'error'" :message="accessResult.allowed ? '允许操作' : '禁止操作'" :description="accessResult.enforcement_enabled ? (accessResult.reasons.join('；') || `匹配规则 #${accessResult.matched_rule_id}`) : '当前范围未配置启用规则，按兼容策略放行'" show-icon />
           </a-tab-pane>
         </a-tabs>
@@ -172,13 +172,13 @@ onMounted(load);
         <template v-if="kind==='job'"><a-form-item label="工种编码" required><a-input v-model:value="form.job_code" /></a-form-item><a-form-item label="工种名称" required><a-input v-model:value="form.job_name" /></a-form-item></template>
         <template v-else-if="kind==='level'"><a-form-item label="等级编码" required><a-input v-model:value="form.level_code" /></a-form-item><a-form-item label="等级名称" required><a-input v-model:value="form.level_name" /></a-form-item><a-form-item label="等级顺序" required><a-input-number v-model:value="form.rank_order" class="w-full" :min="1" /></a-form-item></template>
         <template v-else>
-          <a-form-item v-if="kind!=='rule'" label="人员" required><a-select v-model:value="form.user_id" show-search :options="users.map(i=>({label:userName(i.id),value:i.id}))" /></a-form-item>
+          <a-form-item v-if="kind!=='rule'" label="人员" required><a-select v-model:value="form.user_id" show-search option-filter-prop="label" :options="users.map(i=>({label:userName(i.id),value:i.id}))" /></a-form-item>
           <a-form-item v-if="kind!=='certificate'" label="工种" required><a-select v-model:value="form.job_type_id" :options="jobs.map(i=>({label:i.job_name,value:i.id}))" /></a-form-item>
           <template v-if="kind==='skill'"><a-form-item label="技能等级" required><a-select v-model:value="form.skill_level_id" :options="levels.map(i=>({label:i.level_name,value:i.id}))" /></a-form-item><a-form-item label="评定日期" required><a-date-picker v-model:value="form.assessed_on" value-format="YYYY-MM-DD" class="w-full" /></a-form-item><a-form-item label="到期日期"><a-date-picker v-model:value="form.expires_on" value-format="YYYY-MM-DD" class="w-full" /></a-form-item><a-form-item label="评定人"><a-input v-model:value="form.assessor" /></a-form-item></template>
           <template v-if="kind==='certificate'"><a-form-item label="证书类型" required><a-input v-model:value="form.certificate_type" placeholder="如 FORKLIFT" /></a-form-item><a-form-item label="证书名称" required><a-input v-model:value="form.certificate_name" /></a-form-item><a-form-item label="证书号" required><a-input v-model:value="form.certificate_no" /></a-form-item><a-row :gutter="12"><a-col :span="8"><a-form-item label="发证日期"><a-date-picker v-model:value="form.issued_on" value-format="YYYY-MM-DD" /></a-form-item></a-col><a-col :span="8"><a-form-item label="生效日期"><a-date-picker v-model:value="form.valid_from" value-format="YYYY-MM-DD" /></a-form-item></a-col><a-col :span="8"><a-form-item label="到期日期"><a-date-picker v-model:value="form.expires_on" value-format="YYYY-MM-DD" /></a-form-item></a-col></a-row><a-form-item label="发证机构"><a-input v-model:value="form.issuer" /></a-form-item><a-form-item label="证据链接"><a-input v-model:value="form.evidence_url" /></a-form-item></template>
-          <template v-if="kind==='authorization'"><a-form-item label="工作中心" required><a-select v-model:value="form.work_center_id" :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="限定工序"><a-select v-model:value="form.operation_id" allow-clear :options="operations.map(i=>({label:i.operation_name,value:i.id}))" /></a-form-item><a-row :gutter="12"><a-col :span="12"><a-form-item label="生效日期"><a-date-picker v-model:value="form.effective_from" value-format="YYYY-MM-DD" class="w-full" /></a-form-item></a-col><a-col :span="12"><a-form-item label="失效日期"><a-date-picker v-model:value="form.effective_to" value-format="YYYY-MM-DD" class="w-full" /></a-form-item></a-col></a-row></template>
+          <template v-if="kind==='authorization'"><a-form-item label="工作中心" required><a-select v-model:value="form.work_center_id" :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="限定工序"><a-select v-model:value="form.operation_id" allow-clear :options="operations.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-row :gutter="12"><a-col :span="12"><a-form-item label="生效日期"><a-date-picker v-model:value="form.effective_from" value-format="YYYY-MM-DD" class="w-full" /></a-form-item></a-col><a-col :span="12"><a-form-item label="失效日期"><a-date-picker v-model:value="form.effective_to" value-format="YYYY-MM-DD" class="w-full" /></a-form-item></a-col></a-row></template>
           <template v-if="kind==='roster'"><a-form-item label="日期"><a-date-picker v-model:value="form.work_date" value-format="YYYY-MM-DD" class="w-full" /></a-form-item><a-form-item label="班次"><a-select v-model:value="form.shift_id" :options="shifts.filter(i=>i.status==='ACTIVE').map(i=>({label:`${i.shift_name} ${i.start_time}-${i.end_time}`,value:i.id}))" /></a-form-item><a-form-item label="工作中心"><a-select v-model:value="form.work_center_id" :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="排班状态"><a-select v-model:value="form.status" :options="[{label:'已确认',value:'CONFIRMED'},{label:'计划',value:'PLANNED'},{label:'取消',value:'CANCELLED'}]" /></a-form-item></template>
-          <template v-if="kind==='rule'"><a-form-item label="规则编码"><a-input v-model:value="form.rule_code" /></a-form-item><a-form-item label="规则名称"><a-input v-model:value="form.rule_name" /></a-form-item><a-form-item label="最低技能等级"><a-select v-model:value="form.minimum_skill_level_id" :options="levels.map(i=>({label:i.level_name,value:i.id}))" /></a-form-item><a-form-item label="工作中心范围"><a-select v-model:value="form.work_center_id" allow-clear :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="工序范围"><a-select v-model:value="form.operation_id" allow-clear :options="operations.map(i=>({label:i.operation_name,value:i.id}))" /></a-form-item><a-form-item label="必需证书类型"><a-input v-model:value="form.required_certificate_type" /></a-form-item><a-space><a-checkbox v-model:checked="form.require_authorization">必须岗位授权</a-checkbox><a-checkbox v-model:checked="form.require_roster">必须当前排班</a-checkbox></a-space></template>
+          <template v-if="kind==='rule'"><a-form-item label="规则编码"><a-input v-model:value="form.rule_code" /></a-form-item><a-form-item label="规则名称"><a-input v-model:value="form.rule_name" /></a-form-item><a-form-item label="最低技能等级"><a-select v-model:value="form.minimum_skill_level_id" :options="levels.map(i=>({label:i.level_name,value:i.id}))" /></a-form-item><a-form-item label="工作中心范围"><a-select v-model:value="form.work_center_id" allow-clear :options="centers.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="工序范围"><a-select v-model:value="form.operation_id" allow-clear :options="operations.map(i=>({label:i.name,value:i.id}))" /></a-form-item><a-form-item label="必需证书类型"><a-input v-model:value="form.required_certificate_type" /></a-form-item><a-space><a-checkbox v-model:checked="form.require_authorization">必须岗位授权</a-checkbox><a-checkbox v-model:checked="form.require_roster">必须当前排班</a-checkbox></a-space></template>
         </template>
         <a-form-item v-if="kind!=='roster'" label="状态"><a-select v-model:value="form.status" :options="statusOptions" /></a-form-item>
       </a-form>

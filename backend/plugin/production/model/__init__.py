@@ -4,12 +4,21 @@ from backend.plugin.production.model.production import (
 )
 from backend.plugin.production.model.execution import MaterialConsumption, ProductionExecution, WorkOrderMaterialAllocation
 from backend.plugin.production.model.andon import ProductionAndonAction, ProductionAndonAssignment, ProductionAndonEvent
+from backend.plugin.production.model.engineering import EngineeringPolicy, EngineeringChange, EngineeringAction, EngineeringImpact
+from backend.plugin.production.model.esop import (
+    EsopConfirmation,
+    EsopDocument,
+    FirstArticleInspection,
+    WorkOrderOperationEsop,
+)
 from backend.plugin.production.model.packaging import (
     PackagingHandlingUnit, PackagingHandlingUnitContent, PackagingInspection,
-    PackagingLabelPrint, PackagingSpecification, PackagingTask, PackagingWeightRecord,
+    PackagingLabelPrint, PackagingSpecification, PackagingTask, PackagingWeightRecord, PackagingRework, PackagingPalletOperation,
 )
 
 __all__ = [
+    'EngineeringPolicy', 'EngineeringChange', 'EngineeringAction', 'EngineeringImpact',
+    'EsopDocument', 'WorkOrderOperationEsop', 'EsopConfirmation', 'FirstArticleInspection',
     'MaterialIssue', 'MaterialIssueLine', 'MaterialReturn', 'MaterialReturnLine', 'ProductionReport',
     'WorkOrder', 'WorkOrderMaterialRequirement', 'WorkOrderOperation',
     'MaterialConsumption', 'ProductionExecution',
@@ -17,5 +26,5 @@ __all__ = [
     'ProductionAndonEvent', 'ProductionAndonAssignment', 'ProductionAndonAction',
     'PackagingSpecification', 'PackagingTask', 'PackagingHandlingUnit',
     'PackagingHandlingUnitContent', 'PackagingWeightRecord', 'PackagingInspection',
-    'PackagingLabelPrint',
+    'PackagingLabelPrint', 'PackagingRework', 'PackagingPalletOperation',
 ]

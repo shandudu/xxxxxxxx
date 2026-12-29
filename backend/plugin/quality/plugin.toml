@@ -13,3 +13,7 @@ extend = "admin"
 [api.quality]
 prefix = "/quality"
 tags = "MES quality"
+
+[api.spc]
+prefix = "/spc"
+tags = "MES IPQC & SPC"

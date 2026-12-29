@@ -240,7 +240,7 @@ class ShelfLifeService:
         now = timezone.now()
         lot = await db.scalar(select(MaterialLot).where(
             MaterialLot.id == lot_id, MaterialLot.deleted == 0
-        ).with_for_update())
+        ).with_for_update().execution_options(populate_existing=True))
         if not lot:
             raise errors.NotFoundError(msg='LOT_NOT_FOUND')
         if lot.status != LotStatus.ACTIVE:
@@ -251,14 +251,14 @@ class ShelfLifeService:
             LotQualityHold.lot_id == lot.id,
             LotQualityHold.status.in_(ACTIVE_HOLD_STATUSES),
             LotQualityHold.deleted == 0,
-        ))
+        ).with_for_update())
         if hold:
             raise errors.ConflictError(msg='LOT_QUALITY_HOLD_ACTIVE')
         policy = await db.scalar(select(ShelfLifePolicy).where(
             ShelfLifePolicy.material_id == lot.material_id,
             ShelfLifePolicy.status == ShelfLifePolicyStatus.ACTIVE,
             ShelfLifePolicy.deleted == 0,
-        ))
+        ).with_for_update().execution_options(populate_existing=True))
         if policy:
             if lot.expiry_date is None:
                 raise errors.ConflictError(msg='LOT_EXPIRY_REQUIRED')
@@ -410,13 +410,16 @@ class ShelfLifeService:
         if not inspection or inspection.status != InspectionStatus.COMPLETED or inspection.result != InspectionResult.PASS:
             raise errors.ConflictError(msg='LOT_RETEST_NOT_PASSED')
         now = timezone.now()
-        if obj.new_expiry_date <= now:
+        new_expiry = obj.new_expiry_date
+        if new_expiry.tzinfo is None:
+            new_expiry = new_expiry.replace(tzinfo=now.tzinfo)
+        if new_expiry <= now:
             raise errors.ConflictError(msg='NEW_EXPIRY_DATE_INVALID')
         lot = await db.scalar(select(MaterialLot).where(
             MaterialLot.id == hold.lot_id, MaterialLot.deleted == 0
         ).with_for_update())
-        lot.expiry_date = obj.new_expiry_date
-        hold.new_expiry_date = obj.new_expiry_date
+        lot.expiry_date = new_expiry
+        hold.new_expiry_date = new_expiry
         hold.status = LotHoldStatus.RELEASED
         hold.decided_at = now
         hold.decided_by = ShelfLifeService._operator_id()
@@ -441,23 +444,36 @@ class ShelfLifeService:
 
     @staticmethod
     async def scrap_hold(db: AsyncSession, hold_id: int, obj: ScrapLotHold) -> LotHoldDetail:
+        # Read hints without locks first so lock hierarchy strictly matches InventoryService.post_transaction:
+        # Material -> MaterialLot -> LotQualityHold -> InventoryBalance
+        hold_hint = await db.scalar(select(LotQualityHold).where(
+            LotQualityHold.id == hold_id, LotQualityHold.deleted == 0
+        ))
+        if not hold_hint:
+            raise errors.NotFoundError(msg='LOT_HOLD_NOT_FOUND')
+        lot_hint = await db.scalar(select(MaterialLot).where(
+            MaterialLot.id == hold_hint.lot_id, MaterialLot.deleted == 0
+        ))
+        if lot_hint:
+            from backend.plugin.inventory.service.hu_stock_guard import HuStockGuard
+            await HuStockGuard.lock_materials(db, [lot_hint.material_id])
+        lot = await db.scalar(select(MaterialLot).where(
+            MaterialLot.id == hold_hint.lot_id, MaterialLot.deleted == 0
+        ).with_for_update().execution_options(populate_existing=True))
         hold = await db.scalar(select(LotQualityHold).where(
             LotQualityHold.id == hold_id, LotQualityHold.deleted == 0
-        ).with_for_update())
+        ).with_for_update().execution_options(populate_existing=True))
         if not hold:
             raise errors.NotFoundError(msg='LOT_HOLD_NOT_FOUND')
         if hold.status == LotHoldStatus.SCRAPPED:
             return LotHoldDetail.model_validate(hold)
         if hold.status not in ACTIVE_HOLD_STATUSES:
             raise errors.ConflictError(msg='LOT_HOLD_NOT_SCRAPPABLE')
-        lot = await db.scalar(select(MaterialLot).where(
-            MaterialLot.id == hold.lot_id, MaterialLot.deleted == 0
-        ).with_for_update())
         balances = (await db.scalars(select(InventoryBalance).where(
             InventoryBalance.lot_id == lot.id,
             InventoryBalance.quantity > 0,
             InventoryBalance.deleted == 0,
-        ).with_for_update())).all()
+        ).order_by(InventoryBalance.id).with_for_update().execution_options(populate_existing=True))).all()
         from backend.plugin.inventory.enums import StockTransactionType
         from backend.plugin.inventory.service.inventory_service import inventory_service
 
@@ -502,6 +518,7 @@ class ShelfLifeService:
                 TraceRelation.source_type == TraceObjectType.LOT,
                 TraceRelation.source_id == source_id,
                 TraceRelation.target_type == TraceObjectType.LOT,
+                TraceRelation.deleted == 0,
             ))).all()
             for target_id in target_ids:
                 if target_id not in found:

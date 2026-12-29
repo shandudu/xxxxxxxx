@@ -46,3 +46,22 @@ class AndonStatus(StrEnum):
     BLOCKED = 'BLOCKED'
     RESOLVED = 'RESOLVED'
     CANCELLED = 'CANCELLED'
+
+
+class EsopContentType(StrEnum):
+    PDF = 'PDF'
+    IMAGE = 'IMAGE'
+    STEP_GUIDE = 'STEP_GUIDE'
+
+
+class EsopDocumentStatus(StrEnum):
+    DRAFT = 'DRAFT'
+    ACTIVE = 'ACTIVE'
+    OBSOLETE = 'OBSOLETE'
+
+
+class FaiStatus(StrEnum):
+    PENDING = 'PENDING'
+    APPROVED = 'APPROVED'
+    REJECTED = 'REJECTED'
+    OVERRIDDEN = 'OVERRIDDEN'

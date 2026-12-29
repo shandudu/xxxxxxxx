@@ -126,6 +126,14 @@ class ProductionExecutionService:
             operation.operation_id,
             operation.work_center_id,
         )
+        from backend.plugin.production.service.esop_service import esop_service
+
+        await esop_service.enforce_start_gate(
+            db,
+            order.id,
+            operation.id,
+            ProductionExecutionService._operator_id(),
+        )
         now = timezone.now()
         execution = ProductionExecution(
             execution_no=(obj.execution_no or f'EXE-{now:%Y%m%d%H%M%S}-{uuid4().hex[:6]}').upper(),
@@ -199,13 +207,69 @@ class ProductionExecutionService:
             )
             if Decimal(consumed_from_line) + obj.quantity > issue_line.quantity - issue_line.returned_quantity:
                 raise errors.ConflictError(msg='CONSUMPTION_EXCEEDS_AVAILABLE_ISSUE_LINE')
-        consumed = await db.scalar(
-            select(func.coalesce(func.sum(MaterialConsumption.quantity), 0)).where(
-                MaterialConsumption.requirement_id == requirement.id,
-                MaterialConsumption.deleted == 0,
+        sub_approval = None
+        actual_material_id = requirement.material_id
+        equiv_consume_qty = obj.quantity
+        if issue_line is not None:
+            actual_material_id = issue_line.material_id
+            if issue_line.substitute_approval_id is not None:
+                from decimal import ROUND_HALF_UP
+                from backend.plugin.bom.model.substitute import WorkOrderSubstituteApproval
+
+                sub_approval = await db.scalar(
+                    select(WorkOrderSubstituteApproval)
+                    .where(
+                        WorkOrderSubstituteApproval.id == issue_line.substitute_approval_id,
+                        WorkOrderSubstituteApproval.deleted == 0,
+                    )
+                    .with_for_update()
+                )
+                if sub_approval is not None:
+                    equiv_consume_qty = (obj.quantity / sub_approval.conversion_ratio_snapshot).quantize(
+                        Decimal('0.000001'), rounding=ROUND_HALF_UP
+                    )
+
+        existing_consumptions = (
+            await db.scalars(
+                select(MaterialConsumption).where(
+                    MaterialConsumption.requirement_id == requirement.id,
+                    MaterialConsumption.deleted == 0,
+                )
             )
-        )
-        if Decimal(consumed) + obj.quantity > requirement.issued_quantity - requirement.returned_quantity:
+        ).all()
+        consumed_equiv = Decimal('0')
+        if existing_consumptions:
+            il_ids = {c.issue_line_id for c in existing_consumptions if c.issue_line_id is not None}
+            il_sub_map: dict[int, int] = {}
+            if il_ids:
+                for il_row in (
+                    await db.scalars(
+                        select(MaterialIssueLine).where(
+                            MaterialIssueLine.id.in_(il_ids), MaterialIssueLine.deleted == 0
+                        )
+                    )
+                ).all():
+                    if il_row.substitute_approval_id is not None:
+                        il_sub_map[il_row.id] = il_row.substitute_approval_id
+            ratio_map: dict[int, Decimal] = {}
+            if il_sub_map:
+                from backend.plugin.bom.model.substitute import WorkOrderSubstituteApproval
+
+                for app_row in (
+                    await db.scalars(
+                        select(WorkOrderSubstituteApproval).where(
+                            WorkOrderSubstituteApproval.id.in_(set(il_sub_map.values())),
+                            WorkOrderSubstituteApproval.deleted == 0,
+                        )
+                    )
+                ).all():
+                    ratio_map[app_row.id] = Decimal(str(app_row.conversion_ratio_snapshot))
+            for c in existing_consumptions:
+                app_id = il_sub_map.get(c.issue_line_id) if c.issue_line_id else None
+                ratio = ratio_map.get(app_id, Decimal('1')) if app_id else Decimal('1')
+                consumed_equiv += Decimal(str(c.quantity)) / ratio
+
+        if consumed_equiv + equiv_consume_qty > requirement.issued_quantity - requirement.returned_quantity + Decimal('0.00001'):
             raise errors.ConflictError(msg='CONSUMPTION_EXCEEDS_NET_ISSUED_QUANTITY')
         now = timezone.now()
         row = MaterialConsumption(
@@ -213,7 +277,7 @@ class ProductionExecutionService:
             execution_id=execution.id,
             requirement_id=requirement.id,
             issue_line_id=issue_line.id if issue_line else None,
-            material_id=requirement.material_id,
+            material_id=actual_material_id,
             lot_id=issue_line.lot_id if issue_line else None,
             quantity=obj.quantity,
             consumed_at=now,
@@ -221,6 +285,8 @@ class ProductionExecutionService:
             remark=obj.remark,
         )
         db.add(row)
+        if sub_approval is not None:
+            sub_approval.consumed_substitute_quantity += obj.quantity
         await db.flush()
         return row
 

@@ -27,12 +27,12 @@ class SalesService:
     @staticmethod
     async def order_lines(db:AsyncSession,order_id:int,lock:bool=False):
         stmt=select(SalesOrderLine).where(SalesOrderLine.sales_order_id==order_id,SalesOrderLine.deleted==0).order_by(SalesOrderLine.line_no)
-        if lock:stmt=stmt.with_for_update()
+        if lock:stmt=stmt.with_for_update().execution_options(populate_existing=True)
         return (await db.scalars(stmt)).all()
     @staticmethod
     async def get_order_model(db:AsyncSession,order_id:int,lock:bool=False):
         stmt=select(SalesOrder).where(SalesOrder.id==order_id,SalesOrder.deleted==0)
-        if lock:stmt=stmt.with_for_update()
+        if lock:stmt=stmt.with_for_update().execution_options(populate_existing=True)
         order=await db.scalar(stmt)
         if not order:raise errors.NotFoundError(msg='SALES_ORDER_NOT_FOUND')
         return order
@@ -67,20 +67,38 @@ class SalesService:
             order.status=SalesOrderStatus.CONFIRMED
         else:
             if order.status not in (SalesOrderStatus.DRAFT,SalesOrderStatus.CONFIRMED):raise errors.ConflictError(msg='SALES_ORDER_NOT_CANCELLABLE')
+            from backend.plugin.sales.model.hu_shipping import HuPick
+            open_pick=await db.scalar(select(HuPick.id).where(HuPick.sales_order_id==order.id,HuPick.status=='OPEN',HuPick.deleted==0).limit(1).with_for_update())
+            if open_pick:raise errors.ConflictError(msg='SALES_ORDER_HAS_OPEN_HU_PICKS')
             order.status=SalesOrderStatus.CANCELLED
         await db.flush();return await SalesService.get_order(db,order.id)
     @staticmethod
-    async def create_shipment(db:AsyncSession,obj:CreateShipment):
+    async def create_shipment(db:AsyncSession,obj:CreateShipment,*,_hu_pick_id:int|None=None):
         order=await SalesService.get_order_model(db,obj.sales_order_id,True)
         if order.status not in (SalesOrderStatus.CONFIRMED,SalesOrderStatus.PARTIALLY_SHIPPED):raise errors.ConflictError(msg='SALES_ORDER_NOT_SHIPPABLE')
-        customer=await db.scalar(select(Customer).where(Customer.id==order.customer_id,Customer.deleted==0))
-        if not customer or not customer.shipment_enabled:raise errors.ConflictError(msg='CUSTOMER_SHIPMENT_DISABLED')
+        from backend.plugin.inventory.service.hu_stock_guard import HuStockGuard
+        order_lines=await SalesService.order_lines(db,order.id,True)
+        by_id={line.id:line for line in order_lines}
+        if any(item.sales_order_line_id not in by_id for item in obj.lines):raise errors.NotFoundError(msg='SALES_ORDER_LINE_NOT_FOUND')
+        await HuStockGuard.lock_materials(db,[by_id[item.sales_order_line_id].material_id for item in obj.lines])
+        customer=await db.scalar(select(Customer).where(Customer.id==order.customer_id,Customer.deleted==0).with_for_update().execution_options(populate_existing=True))
+        if not customer or customer.status!=CustomerStatus.ACTIVE or customer.cooperation_status!=CooperationStatus.NORMAL or not customer.shipment_enabled:raise errors.ConflictError(msg='CUSTOMER_SHIPMENT_DISABLED')
+        if _hu_pick_id is not None:
+            from backend.plugin.sales.model.hu_shipping import HuPick,HuPickLine
+            pick=await db.get(HuPick,_hu_pick_id)
+            pick_lines=(await db.scalars(select(HuPickLine).where(HuPickLine.pick_id==_hu_pick_id).order_by(HuPickLine.id))).all()
+            actual=[(x.sales_order_line_id,x.quantity,x.lot_id,x.warehouse_id,x.location_id,x.auto_fefo) for x in obj.lines]
+            expected=[(pick.sales_order_line_id,x.quantity,x.lot_id,x.warehouse_id,x.location_id,False) for x in pick_lines] if pick else []
+            if not pick or pick.status!='OPEN' or pick.sales_order_id!=order.id or any(not x.verified_at for x in pick_lines) or actual!=expected:
+                raise errors.ConflictError(msg='HU_PICK_SHIPMENT_MISMATCH')
         number=(obj.shipment_no or f'SHP-{timezone.now():%Y%m%d%H%M%S}-{uuid4().hex[:6]}').upper();shipment=Shipment(shipment_no=number,sales_order_id=order.id,customer_id=order.customer_id,customer_code_snapshot=order.customer_code_snapshot,customer_name_snapshot=order.customer_name_snapshot,remark=obj.remark);db.add(shipment);await db.flush();lines=[]
         ids=[x.sales_order_line_id for x in obj.lines]
-        if len(ids)!=len(set(ids)):raise errors.RequestError(msg='DUPLICATE_SALES_ORDER_LINE')
+        if _hu_pick_id is None and len(ids)!=len(set(ids)):raise errors.RequestError(msg='DUPLICATE_SALES_ORDER_LINE')
         for item in obj.lines:
-            line=await db.scalar(select(SalesOrderLine).where(SalesOrderLine.id==item.sales_order_line_id,SalesOrderLine.deleted==0).with_for_update())
+            line=by_id[item.sales_order_line_id]
             if not line or line.sales_order_id!=order.id:raise errors.NotFoundError(msg='SALES_ORDER_LINE_NOT_FOUND')
+            if _hu_pick_id is None and await HuStockGuard.enabled(db,line.material_id):
+                raise errors.ConflictError(msg='HU_SHIPMENT_REQUIRED')
             if line.shipped_quantity+item.quantity>line.ordered_quantity:raise errors.ConflictError(msg='SHIPMENT_QUANTITY_EXCEEDS_REMAINING')
             material=await db.scalar(select(Material).where(Material.id==line.material_id,Material.deleted==0))
             allocations=[]
@@ -106,6 +124,8 @@ class SalesService:
         all_lines=await SalesService.order_lines(db,order.id);order.status=SalesOrderStatus.SHIPPED if all(x.shipped_quantity>=x.ordered_quantity for x in all_lines) else SalesOrderStatus.PARTIALLY_SHIPPED;await db.flush()
         from backend.plugin.sales.service.delivery_service import delivery_service
         await delivery_service.refresh_order(db, order.id)
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+        await kernel_auto_sync.on_sales_shipment(db, shipment, lines, by_id)
         detail=ShipmentDetail.model_validate(shipment);detail.lines=[ShipmentLineDetail.model_validate(x) for x in lines];return detail
     @staticmethod
     async def deliver_shipment(db:AsyncSession,shipment_id:int,delivered_at=None):

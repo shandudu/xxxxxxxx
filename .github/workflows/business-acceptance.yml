@@ -1,0 +1,60 @@
+name: Business acceptance
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.12'
+      - name: Install pinned dependencies
+        run: uv sync --frozen --group dev
+      - name: Use disposable test configuration
+        run: cp tests/acceptance/ci.env backend/.env
+      - name: Offline service and HTTP role regressions
+        run: uv run --no-sync python scripts/validate_project_acceptance.py --profile offline --timeout 180
+
+  http-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0.41
+        env:
+          MYSQL_ROOT_PASSWORD: acceptance-only
+          MYSQL_DATABASE: fba_acceptance_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pacceptance-only"
+          --health-interval=10s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.12'
+      - name: Install pinned dependencies
+        run: uv sync --frozen --group dev
+      - name: Use disposable test configuration
+        run: cp tests/acceptance/ci.env backend/.env
+      - name: Create scoped ORM test schema (not migration acceptance)
+        run: uv run --no-sync python scripts/init_acceptance_ci.py
+      - name: Actual HTTP routes and MySQL serialization
+        run: uv run --no-sync python scripts/validate_http_mysql.py
+      - name: Carton and pallet HTTP, cold migrations, rollback and two-connection races
+        run: uv run --no-sync python scripts/validate_hu_shipping_mysql.py
+      - name: Engineering approval, cold migrations, rollback and concurrent activation
+        run: uv run --no-sync python scripts/validate_engineering_change_mysql.py
+      - name: ECO permission SQL replay and duplicate-parent rejection in isolated schemas
+        run: uv run --no-sync python scripts/validate_engineering_permissions_mysql.py

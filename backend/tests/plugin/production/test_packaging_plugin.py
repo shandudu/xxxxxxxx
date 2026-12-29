@@ -33,7 +33,7 @@ def test_packaging_models_cover_traceable_business_documents() -> None:
 
 def test_packaging_api_exposes_complete_workflow() -> None:
     endpoints = {(route.path, frozenset(route.methods or set())) for route in router.routes}
-    assert len(router.routes) == 18
+    assert len(router.routes) == 21
     for expected in (
         ('/specifications', frozenset({'POST'})),
         ('/tasks', frozenset({'POST'})),

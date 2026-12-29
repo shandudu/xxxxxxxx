@@ -7,6 +7,12 @@ from backend.plugin.quality.model.quality_standard import (
     QualityInspectionTemplate,
     QualitySamplingPlan,
 )
+from backend.plugin.quality.model.spc import (
+    SpcAlert,
+    SpcControlPlan,
+    SpcSampleReading,
+    SpcSubgroup,
+)
 
 __all__ = [
     'NonconformanceDisposition', 'NonconformanceReport', 'QualityInspection', 'QualityReworkOrder',
@@ -17,4 +23,5 @@ __all__ = [
     'QualitySlaRule', 'QualityWorkItemAlert', 'QualityWorkItemAlertEvent',
     'QualityInspectionItem', 'QualityInspectionResultLine', 'QualityInspectionStandard',
     'QualityInspectionTemplate', 'QualitySamplingPlan',
+    'SpcControlPlan', 'SpcSubgroup', 'SpcSampleReading', 'SpcAlert',
 ]

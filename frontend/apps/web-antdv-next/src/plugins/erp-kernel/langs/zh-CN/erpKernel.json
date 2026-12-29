@@ -1,0 +1,47 @@
+{
+  "menu": "业财统一内核",
+  "title": "ERP + MOM 统一移动与在制账本内核",
+  "subtitle": "借鉴 SAP 移动类型 + Mini-OBYC + Mini-ACDOCA：铁芯/壳体/顶盖主材正领、辅料线边仓倒冲、边角料回收与零在制结案",
+  "bootstrap": "一键初始化离散制造示例（铁芯/顶盖）",
+  "refresh": "刷新",
+  "tabs": {
+    "overview": "总览与策略",
+    "movement": "移动引擎与流水",
+    "backflush": "报工倒冲与欠料",
+    "wip": "工单在制与结案",
+    "recon": "往来对账与核销",
+    "journal": "统一日记账与关账",
+    "reports": "经营报表与月结"
+  },
+  "kpi": {
+    "openPeriods": "开放账期",
+    "activeWip": "在制工单位",
+    "openBacklogs": "待补冲欠料",
+    "ledgerDocs": "移动事实流水",
+    "journalLines": "统一日记账行",
+    "trialDiff": "试算平衡差额",
+    "settledOrders": "已结案工单"
+  },
+  "action": {
+    "postMovement": "提交移动过账",
+    "reverse": "红冲",
+    "reportBackflush": "执行报工并触发倒冲",
+    "clearBacklog": "一键补冲",
+    "recoverOffcut": "边角料过磅回收 (531)",
+    "settle": "零在制结案",
+    "closePeriod": "期间关账",
+    "closeCheck": "月结体检",
+    "ensureWip": "创建工单WIP位"
+  },
+  "tips": {
+    "bootstrapped": "离散制造示例（组织、科目、移动类型、铁芯/顶盖BOM策略及期初库存）已就绪",
+    "posted": "移动过账成功，物量与统一日记账已同事务落盘",
+    "reversed": "红冲完成，已生成反向移动与红字负数分录",
+    "backflushed": "报工倒冲处理完成",
+    "backlogCleared": "欠料补冲成功",
+    "offcutRecovered": "边角料过磅回收成功，已冲减工单生产成本",
+    "settled": "工单已通过零在制门禁并完成差异结算",
+    "periodClosed": "会计期间已关账锁定",
+    "required": "请完整填写必填项且数量必须大于 0"
+  }
+}

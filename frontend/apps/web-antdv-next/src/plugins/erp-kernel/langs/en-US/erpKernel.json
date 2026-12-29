@@ -1,0 +1,47 @@
+{
+  "menu": "Unified ERP+MOM Kernel",
+  "title": "Unified ERP + MOM Ledger & Backflush Kernel",
+  "subtitle": "SAP-inspired movement types, Mini-OBYC, Mini-ACDOCA, hybrid direct/backflush issue, offcut recovery, and zero-WIP settlement",
+  "bootstrap": "Bootstrap Discrete Demo (Core / Top Cover)",
+  "refresh": "Refresh",
+  "tabs": {
+    "overview": "Overview & Profiles",
+    "movement": "Movement Engine",
+    "backflush": "Backflush & Backlog",
+    "wip": "WIP & Settlement",
+    "recon": "Reconciliation & Clearing",
+    "journal": "Universal Journal & Close",
+    "reports": "Reports & Close"
+  },
+  "kpi": {
+    "openPeriods": "Open Periods",
+    "activeWip": "Active WIP Orders",
+    "openBacklogs": "Open Backlogs",
+    "ledgerDocs": "Ledger Docs",
+    "journalLines": "Journal Lines",
+    "trialDiff": "Trial Balance Diff",
+    "settledOrders": "Settled Orders"
+  },
+  "action": {
+    "postMovement": "Post Movement",
+    "reverse": "Reverse",
+    "reportBackflush": "Report & Backflush",
+    "clearBacklog": "Clear Backlog",
+    "recoverOffcut": "Recover Offcut (531)",
+    "settle": "Zero-WIP Settle",
+    "closePeriod": "Close Period",
+    "closeCheck": "Close Check",
+    "ensureWip": "Ensure WIP Location"
+  },
+  "tips": {
+    "bootstrapped": "Discrete demo initialized (org, COA, movement types, Core/Top Cover profiles, seed stock)",
+    "posted": "Movement posted atomically to stock/WIP ledger and universal journal",
+    "reversed": "Reversal completed with red-ink journal entries",
+    "backflushed": "Production report and backflush completed",
+    "backlogCleared": "Backflush backlog cleared",
+    "offcutRecovered": "Offcut recovered and credited against work order cost",
+    "settled": "Work order passed zero-WIP gate and settled",
+    "periodClosed": "Accounting period closed",
+    "required": "Please complete required fields with positive quantities"
+  }
+}

@@ -5,7 +5,7 @@ description = "Customer sales order lifecycle and quality-gated stock shipment"
 author = "fba"
 tags = ["storage", "other"]
 database = ["mysql", "postgresql"]
-depends_on = ["customer", "material", "trace", "inventory", "quality"]
+depends_on = ["customer", "material", "trace", "inventory", "quality", "production"]
 
 [app]
 extend = "admin"
@@ -13,3 +13,11 @@ extend = "admin"
 [api.sales]
 prefix = "/sales"
 tags = "ERP sales"
+
+[api.hu_shipping]
+prefix = "/sales"
+tags = "ERP carton shipping"
+
+[api.quotation]
+prefix = "/quotation"
+tags = "ERP manufacturing quotation & margin lookback"

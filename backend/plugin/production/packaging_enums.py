@@ -30,6 +30,7 @@ class HandlingUnitStatus(StrEnum):
     QUALITY_HOLD = 'QUALITY_HOLD'
     RELEASED = 'RELEASED'
     STORED = 'STORED'
+    SHIPPED = 'SHIPPED'
     VOIDED = 'VOIDED'
 
 

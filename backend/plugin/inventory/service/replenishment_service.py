@@ -368,7 +368,7 @@ class ReplenishmentService:
                     Bom.product_material_id == suggestion.material_id,
                     Bom.status == BomStatus.ACTIVE,
                     Bom.deleted == 0,
-                )
+                ).order_by(Bom.is_default.desc(), Bom.id.desc())
             )
             if not bom:
                 raise errors.ConflictError(msg='ACTIVE_BOM_REQUIRED_FOR_REPLENISHMENT')

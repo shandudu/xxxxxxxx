@@ -11,6 +11,7 @@ venv/
 .runtime/
 .schemas/
 .uv-cache/
+.pnpm-store/
 backend/.env
 deploy/backend/docker-compose/.env.docker
 deploy/backend/docker-compose/.env.server

@@ -32,6 +32,7 @@ export interface PackagingContent {
 }
 
 export interface HandlingUnit {
+  task_id: number;
   capacity: number | string;
   contents: PackagingContent[];
   gross_weight?: number | string;
@@ -69,9 +70,28 @@ export interface PackagingDashboard {
 }
 
 export const getPackagingDashboardApi = () => requestClient.get<PackagingDashboard>(`${baseUrl}/dashboard`);
+export const getPackagingHuByCodeApi = (code: string) => requestClient.get<HandlingUnit>(`${baseUrl}/handling-units/by-code/${encodeURIComponent(code)}`);
 export const getPackagingSpecificationsApi = () => requestClient.get<PackagingSpecification[]>(`${baseUrl}/specifications`);
 export const createPackagingSpecificationApi = (data: Recordable<any>) => requestClient.post<PackagingSpecification>(`${baseUrl}/specifications`, data);
-export const getPackagingTasksApi = () => requestClient.get<PackagingTask[]>(`${baseUrl}/tasks`);
+export interface PackagingTaskPage { items: PackagingTask[]; total: number; page: number; size: number }
+export interface PackagingLabelDocument {
+  unit: string;
+  lots: { lot_no: string; production_date?: string; expiry_date?: string }[];
+  version: number;
+  hu_code: string; material_code: string; material_name: string; work_order_no: string;
+  quantity: number | string; template_code: string; contents: PackagingContent[];
+}
+export type PackagingHistoryKind = 'WEIGHT' | 'INSPECTION' | 'LABEL' | 'REWORK' | 'SCAN';
+export interface PackagingHistoryItem {
+  scanned_code?: string; scan_type?: string; quantity?: string | number; scanned_by?: number | null;
+  id: number; created_time: string; result?: string; gross_weight?: string | number;
+  net_weight?: string | number; template_code?: string; copies?: number; reason?: string; notes?: string;
+}
+export interface PackagingHistoryPage { items: PackagingHistoryItem[]; total: number; page: number; size: number; kind: PackagingHistoryKind }
+export const getPackagingHistoryApi = (id: number, params: { kind: PackagingHistoryKind; page: number; size: number }) => requestClient.get<PackagingHistoryPage>(`${baseUrl}/handling-units/${id}/history`, { params });
+export const getPackagingTasksApi = (params: { page: number; size: number }) => requestClient.get<PackagingTaskPage>(`${baseUrl}/tasks`, { params });
+export const getPackagingTaskApi = (id: number) => requestClient.get<PackagingTask>(`${baseUrl}/tasks/${id}`);
+export const getPackagingLabelDocumentApi = (id: number) => requestClient.get<PackagingLabelDocument>(`${baseUrl}/handling-units/${id}/label-document`);
 export const createPackagingTaskApi = (data: Recordable<any>) => requestClient.post<PackagingTask>(`${baseUrl}/tasks`, data);
 export const releasePackagingTaskApi = (id: number) => requestClient.post<PackagingTask>(`${baseUrl}/tasks/${id}/release`);
 export const startPackagingTaskApi = (id: number) => requestClient.post<PackagingTask>(`${baseUrl}/tasks/${id}/start`);
@@ -82,3 +102,4 @@ export const sealHandlingUnitApi = (id: number, data: Recordable<any>) => reques
 export const inspectHandlingUnitApi = (id: number, data: Recordable<any>) => requestClient.post(`${baseUrl}/handling-units/${id}/inspection`, data);
 export const printPackagingLabelApi = (id: number, data: Recordable<any>) => requestClient.post(`${baseUrl}/handling-units/${id}/labels`, data);
 export const releasePackagingToStockApi = (id: number) => requestClient.post<PackagingTask>(`${baseUrl}/tasks/${id}/release-to-stock`);
+export const startPackagingReworkApi = (id: number, data: { reason: string; instructions: string; idempotency_key: string }) => requestClient.post(`${baseUrl}/handling-units/${id}/rework`, data);

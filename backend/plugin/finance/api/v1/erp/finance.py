@@ -3,13 +3,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import select
 
+from backend.common.exception import errors
 from backend.common.response.response_schema import ResponseSchemaModel, response_base
 from backend.common.security.jwt import DependsJwtAuth
 from backend.common.security.permission import RequestPermission
 from backend.common.security.rbac import DependsRBAC
 from backend.database.db import CurrentSession, CurrentSessionTransaction
 from backend.plugin.finance.schema.finance import APInvoiceCreate, ARInvoiceCreate, AutoInvoiceRequest, BankReconcileRequest, BankStatementCreate, BankStatementDetail, BudgetAlertDetail, BudgetCreate, BudgetDetail, CashFlowForecastSummary, ClosingCheckDetail, CostCenterCreate, CostCenterDetail, ExpenseClaimCreate, ExpenseClaimDetail, FinancePeriodCreate, FinancePeriodDetail, FinanceDashboard, FixedAssetCountApprovalRequest, FixedAssetCountCreate, FixedAssetCountDetail, FixedAssetCountScanRequest, FixedAssetCountScanResult, FixedAssetCreate, FixedAssetDetail, FixedAssetDepreciationSummary, FixedAssetDisposeRequest, FixedAssetDualDepreciationSummary, FixedAssetFromReceiptRequest, FixedAssetMaintenanceCreate, FixedAssetMaintenanceDetail, FixedAssetTransferRequest, InventoryCountCreate, InventoryCountDetail, InventoryValuationDetail, PaymentPlanDetail, SettlementCreate, TaxInvoiceDetail, TaxInvoiceSyncRequest, ThreeWayMatchDetail, ThreeWayMatchRequest, VoucherDetail, VoucherGenerateRequest
-from backend.plugin.finance.model import TaxInvoiceLedger
+from backend.plugin.finance.model import FinancePeriod, TaxInvoiceLedger
 from backend.plugin.finance.service import finance_service
 
 router = APIRouter()
@@ -248,7 +249,13 @@ async def sync_tax_invoices(db: CurrentSessionTransaction, obj: TaxInvoiceSyncRe
 
 @router.get('/tax/invoices', dependencies=view_dependencies)
 async def tax_invoices(db: CurrentSession, period_id: int | None = Query(default=None, ge=1)) -> ResponseSchemaModel[list[TaxInvoiceDetail]]:
-    rows = list((await db.scalars(select(TaxInvoiceLedger).where(TaxInvoiceLedger.deleted == 0).order_by(TaxInvoiceLedger.issue_date.desc()))).all())
+    stmt = select(TaxInvoiceLedger).where(TaxInvoiceLedger.deleted == 0)
+    if period_id is not None:
+        period = await db.scalar(select(FinancePeriod).where(FinancePeriod.id == period_id, FinancePeriod.deleted == 0))
+        if not period:
+            raise errors.NotFoundError(msg='FINANCE_PERIOD_NOT_FOUND')
+        stmt = stmt.where(TaxInvoiceLedger.issue_date >= period.start_date, TaxInvoiceLedger.issue_date <= period.end_date)
+    rows = list((await db.scalars(stmt.order_by(TaxInvoiceLedger.issue_date.desc()))).all())
     return response_base.success(data=rows)
 
 

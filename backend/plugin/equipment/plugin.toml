@@ -12,3 +12,7 @@ extend = "admin"
 [api.equipment]
 prefix = "/equipment"
 tags = "MES equipment master data"
+
+[api.iot]
+prefix = "/iot"
+tags = "MES IoT device ingestion & OEE reconciliation"

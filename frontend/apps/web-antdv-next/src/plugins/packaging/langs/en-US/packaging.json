@@ -1,11 +1,154 @@
 {
   "menu": "Scan Packaging",
+  "lookup": {
+    "title": "Find packaging HU",
+    "placeholder": "Scan or enter an HU code (not a product barcode)",
+    "action": "Locate HU",
+    "found": "Task and handling unit selected",
+    "changed": "HU and task information changed. Please search again."
+  },
   "title": "Finished Goods Scan Packaging",
   "subtitle": "Specification → task → Lot/SN scan → weight and seal → inspection → stock release",
-  "tab": { "workbench": "Packaging Workbench", "task": "Packaging Tasks", "spec": "Specifications" },
-  "action": { "refresh": "Refresh", "createSpec": "New Specification", "createTask": "New Task", "release": "Release", "start": "Start", "select": "Open Workbench", "createHu": "Create HU", "scan": "Pack Scan", "weight": "Record Weight", "seal": "Seal", "inspectPass": "Pass Inspection", "inspectFail": "Fail Inspection", "print": "Print Label", "stock": "Release to Stock" },
-  "field": { "specCode": "Specification Code", "specName": "Specification Name", "materialId": "Material ID", "unitsPerCarton": "Units per Carton", "version": "Version", "weightRequired": "Require Weight Check", "targetWeight": "Target Gross Weight", "tolerance": "Weight Tolerance", "labelTemplate": "Label Template", "reportId": "Production Report ID", "specification": "Packaging Specification", "plannedQuantity": "Planned Quantity", "taskNo": "Task No.", "status": "Status", "packedQuantity": "Packed / Planned", "lotId": "Lot ID", "huCode": "HU Code", "capacity": "Capacity", "quantity": "HU Quantity", "scanCode": "Lot/SN Barcode", "scanQuantity": "Scan Quantity", "grossWeight": "Gross Weight", "tareWeight": "Tare Weight", "weightResult": "Weight Result", "content": "Contents" },
-  "placeholder": { "scan": "Scan or enter a Lot/SN and press Enter", "selectTask": "Select a packaging task first" },
-  "dashboard": { "draft": "Draft Tasks", "active": "Active Tasks", "packed": "Awaiting Release", "released": "Stock Released", "openHu": "Open HUs", "heldHu": "Quality-Hold HUs" },
-  "tips": { "specCreated": "Packaging specification created", "taskCreated": "Packaging task created", "taskReleased": "Packaging task released", "huCreated": "Packaging handling unit created", "scanAccepted": "Item scan accepted", "weightRecorded": "Weight result recorded", "huSealed": "Handling unit sealed", "inspectionCompleted": "Packaging inspection completed", "labelRecorded": "Label print record saved", "releasedToStock": "Packaged goods released to stock", "required": "Complete the required fields" }
+  "tab": {
+    "workbench": "Packaging Workbench",
+    "task": "Packaging Tasks",
+    "spec": "Specifications"
+  },
+  "action": {
+    "refresh": "Refresh",
+    "createSpec": "New Specification",
+    "createTask": "New Task",
+    "release": "Release",
+    "start": "Start",
+    "select": "Open Workbench",
+    "createHu": "Create HU",
+    "scan": "Pack Scan",
+    "weight": "Record Weight",
+    "seal": "Seal",
+    "inspectPass": "Pass Inspection",
+    "inspectFail": "Fail Inspection",
+    "print": "Print Label",
+    "stock": "Release to Stock",
+    "retryScan": "Retry original scan"
+  },
+  "field": {
+    "specCode": "Specification Code",
+    "specName": "Specification Name",
+    "materialId": "Material ID",
+    "unitsPerCarton": "Units per Carton",
+    "version": "Version",
+    "weightRequired": "Require Weight Check",
+    "targetWeight": "Target Gross Weight",
+    "tolerance": "Weight Tolerance",
+    "labelTemplate": "Label Template",
+    "reportId": "Production Report ID",
+    "specification": "Packaging Specification",
+    "plannedQuantity": "Planned Quantity",
+    "taskNo": "Task No.",
+    "status": "Status",
+    "packedQuantity": "Packed / Planned",
+    "lotId": "Lot ID",
+    "huCode": "HU Code",
+    "capacity": "Capacity",
+    "quantity": "HU Quantity",
+    "scanCode": "Lot/SN Barcode",
+    "scanQuantity": "Scan Quantity",
+    "grossWeight": "Gross Weight",
+    "tareWeight": "Tare Weight",
+    "weightResult": "Weight Result",
+    "content": "Contents",
+    "workOrder": "Work order",
+    "printReason": "Reprint reason (required for reprints)",
+    "productionDate": "Production date",
+    "expiryDate": "Expiry date"
+  },
+  "placeholder": {
+    "scan": "Scan or enter a Lot/SN and press Enter",
+    "selectTask": "Select a packaging task first"
+  },
+  "dashboard": {
+    "draft": "Draft Tasks",
+    "active": "Active Tasks",
+    "packed": "Awaiting Release",
+    "released": "Stock Released",
+    "openHu": "Open HUs",
+    "heldHu": "Quality-Hold HUs"
+  },
+  "tips": {
+    "specCreated": "Packaging specification created",
+    "taskCreated": "Packaging task created",
+    "taskReleased": "Packaging task released",
+    "huCreated": "Packaging handling unit created",
+    "scanAccepted": "Item scan accepted",
+    "weightRecorded": "Weight result recorded",
+    "huSealed": "Handling unit sealed",
+    "inspectionCompleted": "Packaging inspection completed",
+    "labelRecorded": "Label print record saved",
+    "releasedToStock": "Packaged goods released to stock",
+    "required": "Complete the required fields",
+    "popupBlocked": "Allow pop-ups and retry printing",
+    "printRequested": "Browser printing will open. The audit record confirms a request, not physical printing.",
+    "scanPending": "Scan outcome is unconfirmed. Retry the original request; do not reload or submit the same lot quantity again.",
+    "reworkStarted": "Repack started; previous weight approval invalidated",
+    "inspectionNotesRequired": "Enter the failure reason or corrective/reinspection notes"
+  },
+  "taskStatus": {
+    "DRAFT": "Draft",
+    "RELEASED": "Released",
+    "IN_PROGRESS": "In progress",
+    "PACKED": "Packed",
+    "INSPECTING": "Inspecting",
+    "RELEASED_TO_STOCK": "Released to stock",
+    "CLOSED": "Closed",
+    "SUSPENDED": "Suspended",
+    "CANCELLED": "Cancelled"
+  },
+  "huStatus": {
+    "OPEN": "Open",
+    "SEALED": "Sealed",
+    "QUALITY_HOLD": "Quality hold",
+    "RELEASED": "Released",
+    "STORED": "Stored",
+    "VOIDED": "Voided",
+    "SHIPPED": "Shipped"
+  },
+  "specStatus": {
+    "ACTIVE": "Active",
+    "INACTIVE": "Inactive"
+  },
+  "weightStatus": {
+    "PASS": "Passed",
+    "FAIL": "Failed",
+    "NOT_REQUIRED": "Not required"
+  },
+  "scanType": {
+    "LOT": "Lot",
+    "SERIAL": "Serial"
+  },
+  "history": {
+    "SCAN": "Accepted scans",
+    "scannedCode": "Scanned barcode",
+    "scanType": "Scan type",
+    "quantity": "Packed quantity",
+    "operator": "Operator ID",
+    "title": "HU history",
+    "WEIGHT": "Weighing",
+    "INSPECTION": "Inspections",
+    "LABEL": "Print requests",
+    "time": "Recorded at",
+    "copies": "Copies",
+    "reason": "Reprint reason",
+    "notes": "Inspection notes",
+    "netWeight": "Net weight",
+    "REWORK": "Repack records"
+  },
+  "rework": {
+    "start": "Start repack",
+    "reason": "Reason",
+    "instructions": "Corrective instructions",
+    "source": "Failed inspection ID",
+    "reinspection": "Reinspection ID",
+    "inspectionNotes": "Failure reason / corrective action and reinspection notes",
+    "scope": "Packaging-only correction, with quantities unchanged. Reweigh if required, reseal and reinspect."
+  }
 }

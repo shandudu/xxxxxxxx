@@ -16,7 +16,7 @@ class InventoryRepository:
     ) -> InventoryBalance | None:
         key = self.balance_key(material_id, lot_id, warehouse_id, location_id)
         return await db.scalar(
-            select(InventoryBalance).where(InventoryBalance.balance_key == key, InventoryBalance.deleted == 0).with_for_update()
+            select(InventoryBalance).where(InventoryBalance.balance_key == key, InventoryBalance.deleted == 0).with_for_update().execution_options(populate_existing=True)
         )
 
     async def list_balances(

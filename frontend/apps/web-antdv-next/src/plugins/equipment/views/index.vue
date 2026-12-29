@@ -15,6 +15,7 @@ import { Page } from '@vben/common-ui';
 import { message } from 'antdv-next';
 
 import { $t } from '#/locales';
+import IotPanel from './iot.vue';
 
 import {
   createEquipmentApi,
@@ -426,6 +427,8 @@ function handlePageChange(page: number, size: number) {
   loadEquipment(page, size);
 }
 
+const activeTopTab = ref('equipment');
+
 onMounted(async () => {
   await loadTree();
   await loadEquipment();
@@ -434,7 +437,9 @@ onMounted(async () => {
 
 <template>
   <Page auto-content-height>
-    <div class="flex h-full min-h-0 gap-3">
+    <a-tabs v-model:active-key="activeTopTab">
+      <a-tab-pane key="equipment" :tab="$t('equipment.menu')">
+        <div class="flex h-full min-h-0 gap-3">
       <a-card class="w-64 shrink-0" :body-style="{ padding: '12px' }">
         <template #title>{{ $t('equipment.categoryTree') }}</template>
         <template #extra><a-space size="small"><a-button size="small" type="link" @click="createCategory()">{{ $t('equipment.action.create') }}</a-button><a-button size="small" type="link" :disabled="!selectedCategory" @click="createCategory(selectedCategory)">{{ $t('equipment.action.addChild') }}</a-button><a-button size="small" type="link" :disabled="!selectedCategory" @click="editCategory">{{ $t('equipment.action.editCategory') }}</a-button></a-space></template>
@@ -505,6 +510,11 @@ onMounted(async () => {
         </div>
       </a-card>
     </div>
+      </a-tab-pane>
+      <a-tab-pane key="iot" tab="设备/电子秤接入与 OEE 对账">
+        <IotPanel />
+      </a-tab-pane>
+    </a-tabs>
 
     <a-drawer v-model:open="equipmentDrawerOpen" :title="equipmentForm.id ? $t('equipment.title.configure') : $t('equipment.title.create')" :width="760" @close="equipmentDrawerOpen = false">
       <a-form layout="vertical">

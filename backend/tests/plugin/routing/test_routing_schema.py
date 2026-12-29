@@ -145,10 +145,10 @@ def test_reorder_uses_temporary_sequences_before_swapping(monkeypatch: pytest.Mo
     first = SimpleNamespace(id=1, sequence_no=10, sort_no=10)
     second = SimpleNamespace(id=2, sequence_no=20, sort_no=20)
 
-    async def require_routing(*_args):
+    async def require_routing(*_args, **_kwargs):
         return SimpleNamespace(status=RoutingStatus.DRAFT)
 
-    async def get_operations(*_args):
+    async def get_operations(*_args, **_kwargs):
         return [first, second]
 
     async def list_operations(*_args):
@@ -161,9 +161,9 @@ def test_reorder_uses_temporary_sequences_before_swapping(monkeypatch: pytest.Mo
             self.flush_count += 1
             assert {first.sequence_no, second.sequence_no} == {-1, -2}
 
-    monkeypatch.setattr(RoutingService, '_require_routing', require_routing)
+    monkeypatch.setattr(RoutingService, '_lock_routing', require_routing)
     monkeypatch.setattr(RoutingService, 'list_routing_operations', list_operations)
-    monkeypatch.setattr(routing_repo, 'get_operations', get_operations)
+    monkeypatch.setattr(RoutingService, '_locked_operations', get_operations)
     db = FakeSession()
     result = asyncio.run(
         RoutingService.reorder_routing_operations(

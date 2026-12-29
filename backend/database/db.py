@@ -70,7 +70,7 @@ def create_database_async_engine(url: str | URL) -> AsyncEngine:
         )
     except Exception as e:
         log.error(f'数据库连接失败 {e}')
-        sys.exit()
+        sys.exit(1)
 
 
 def create_database_async_session(engine: AsyncEngine) -> async_sessionmaker[AsyncSession | Any]:

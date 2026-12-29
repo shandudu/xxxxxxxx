@@ -13,3 +13,7 @@ extend = "admin"
 [api.bom]
 prefix = "/bom"
 tags = "MES BOM management"
+
+[api.substitute]
+prefix = "/substitute"
+tags = "MES substitute material"

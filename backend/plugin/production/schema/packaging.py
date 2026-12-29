@@ -119,6 +119,7 @@ class InspectHandlingUnit(SchemaBase):
 
 class PrintPackagingLabel(SchemaBase):
     idempotency_key: str = Field(min_length=8, max_length=180)
+    expected_version: int | None = Field(default=None, ge=0)
     template_code: str | None = Field(default=None, max_length=80)
     printer_name: str | None = Field(default=None, max_length=120)
     copies: int = Field(default=1, ge=1, le=20)
@@ -137,6 +138,10 @@ class PackagingContentDetail(SchemaBase):
     lot_id: int | None
     serial_id: int | None
     created_time: datetime
+
+
+class PackagingScanHistoryDetail(PackagingContentDetail):
+    scanned_by: int | None = None
 
 
 class PackagingHandlingUnitDetail(SchemaBase):
@@ -183,6 +188,32 @@ class PackagingTaskDetail(SchemaBase):
     handling_units: list[PackagingHandlingUnitDetail] = Field(default_factory=list)
 
 
+class PackagingTaskPage(SchemaBase):
+    items: list[PackagingTaskDetail]
+    total: int
+    page: int
+    size: int
+
+
+class PackagingLabelLot(SchemaBase):
+    lot_no: str
+    production_date: datetime | None
+    expiry_date: datetime | None
+
+
+class PackagingLabelDocument(SchemaBase):
+    hu_code: str
+    version: int
+    material_code: str
+    material_name: str
+    work_order_no: str
+    quantity: Decimal
+    template_code: str
+    unit: str
+    lots: list[PackagingLabelLot]
+    contents: list[PackagingContentDetail]
+
+
 class PackagingWeightRecordDetail(SchemaBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -215,6 +246,33 @@ class PackagingLabelPrintDetail(SchemaBase):
     printer_name: str | None
     reason: str | None
     created_time: datetime
+
+
+class StartPackagingRework(SchemaBase):
+    reason: str = Field(min_length=3, max_length=500)
+    instructions: str = Field(min_length=3, max_length=2000)
+    idempotency_key: str = Field(min_length=8, max_length=180)
+
+
+class PackagingReworkDetail(SchemaBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    hu_id: int
+    failed_inspection_id: int
+    reinspection_id: int | None
+    reason: str
+    instructions: str
+    started_by: int | None
+    created_time: datetime
+    completed_at: datetime | None
+
+
+class PackagingHistoryPage(SchemaBase):
+    kind: str
+    page: int
+    size: int
+    total: int
+    items: list[dict]
 
 
 class PackagingDashboard(SchemaBase):

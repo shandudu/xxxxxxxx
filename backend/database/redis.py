@@ -54,13 +54,13 @@ class RedisCli(Redis):
             await self.ping()
         except TimeoutError:
             log.error('Redis 服务器连接超时')
-            sys.exit()
+            sys.exit(1)
         except AuthenticationError:
             log.error('Redis 服务器连接认证失败')
-            sys.exit()
+            sys.exit(1)
         except Exception as e:
             log.error('Redis 服务器连接异常 {}', e)
-            sys.exit()
+            sys.exit(1)
 
     async def delete_by_prefix(
         self,

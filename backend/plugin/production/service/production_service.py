@@ -8,14 +8,14 @@ from starlette_context.errors import ContextDoesNotExistError
 
 from backend.common.context import ctx
 from backend.common.exception import errors
-from backend.plugin.bom.enums import BomStatus
-from backend.plugin.bom.model import Bom, BomItem
+from backend.plugin.bom.model import BomItem
 from backend.plugin.inventory.enums import StockTransactionType
 from backend.plugin.inventory.service import inventory_service
 from backend.plugin.material.model import Material
 from backend.plugin.operation_material.enums import OperationMaterialPlanStatus
 from backend.plugin.operation_material.model import OperationMaterialPlan, OperationMaterialRequirement
 from backend.plugin.production.crud import production_repo
+from backend.plugin.production.service.engineering_guard import EngineeringGuard
 from backend.plugin.production.enums import WorkOrderStatus
 from backend.plugin.production.model import (
     MaterialIssue, MaterialIssueLine, MaterialReturn, MaterialReturnLine, ProductionReport,
@@ -28,8 +28,7 @@ from backend.plugin.production.schema.production import (
     MaterialVarianceDetail, ProductionDashboard,
     WorkOrderMaterialAllocationDetail,
 )
-from backend.plugin.routing.enums import RoutingStatus
-from backend.plugin.routing.model import Operation, Routing, RoutingOperation
+from backend.plugin.routing.model import Operation, RoutingOperation
 from backend.plugin.trace.enums import LotSourceType, LotType, QualityStatus
 from backend.plugin.trace.model import MaterialLot
 from backend.utils.timezone import timezone
@@ -111,15 +110,7 @@ class ProductionService:
 
     @staticmethod
     async def create_order(db: AsyncSession, obj: CreateWorkOrder) -> WorkOrderDetail:
-        product = await db.scalar(select(Material).where(Material.id == obj.product_material_id, Material.deleted == 0))
-        if not product or not product.producible:
-            raise errors.ConflictError(msg='PRODUCT_NOT_PRODUCIBLE')
-        bom = await db.scalar(select(Bom).where(Bom.id == obj.bom_id, Bom.deleted == 0))
-        if not bom or bom.status != BomStatus.ACTIVE or bom.product_material_id != product.id:
-            raise errors.ConflictError(msg='BOM_NOT_ACTIVE_FOR_PRODUCT')
-        routing = await db.scalar(select(Routing).where(Routing.id == obj.routing_id, Routing.deleted == 0))
-        if not routing or routing.status != RoutingStatus.ACTIVE or routing.product_material_id != product.id:
-            raise errors.ConflictError(msg='ROUTING_NOT_ACTIVE_FOR_PRODUCT')
+        product, bom, routing = await EngineeringGuard.check_new_order(db, obj)
         number = (obj.work_order_no or f'WO-{timezone.now():%Y%m%d%H%M%S}-{uuid4().hex[:6]}').upper()
         if await production_repo.get_order_by_no(db, number):
             raise errors.ConflictError(msg='WORK_ORDER_NO_EXISTS')
@@ -133,7 +124,7 @@ class ProductionService:
         )
         db.add(order)
         await db.flush()
-        routing_rows = (await db.scalars(select(RoutingOperation).where(RoutingOperation.routing_id == routing.id, RoutingOperation.deleted == 0).order_by(RoutingOperation.sequence_no))).all()
+        routing_rows = (await db.scalars(select(RoutingOperation).where(RoutingOperation.routing_id == routing.id, RoutingOperation.deleted == 0).order_by(RoutingOperation.sequence_no).with_for_update().execution_options(populate_existing=True))).all()
         operations: list[WorkOrderOperation] = []
         operation_by_routing_row: dict[int, WorkOrderOperation] = {}
         for row in routing_rows:
@@ -149,7 +140,7 @@ class ProductionService:
             db.add(snapshot)
             operations.append(snapshot)
             operation_by_routing_row[row.id] = snapshot
-        bom_rows = (await db.scalars(select(BomItem).where(BomItem.bom_id == bom.id, BomItem.deleted == 0).order_by(BomItem.line_no))).all()
+        bom_rows = (await db.scalars(select(BomItem).where(BomItem.bom_id == bom.id, BomItem.deleted == 0).order_by(BomItem.line_no).with_for_update().execution_options(populate_existing=True))).all()
         requirements: list[WorkOrderMaterialRequirement] = []
         requirement_by_bom_item: dict[int, WorkOrderMaterialRequirement] = {}
         for row in bom_rows:
@@ -174,14 +165,14 @@ class ProductionService:
                 OperationMaterialPlan.routing_id == routing.id,
                 OperationMaterialPlan.status == OperationMaterialPlanStatus.ACTIVE,
                 OperationMaterialPlan.deleted == 0,
-            )
+            ).with_for_update().execution_options(populate_existing=True)
         )
         if allocation_plan:
             plan_rows = (await db.scalars(
                 select(OperationMaterialRequirement).where(
                     OperationMaterialRequirement.plan_id == allocation_plan.id,
                     OperationMaterialRequirement.deleted == 0,
-                )
+                ).with_for_update().execution_options(populate_existing=True)
             )).all()
             totals: dict[int, Decimal] = {}
             counts: dict[int, int] = {}
@@ -208,17 +199,26 @@ class ProductionService:
 
     @staticmethod
     async def release_order(db: AsyncSession, order_id: int) -> WorkOrderDetail:
-        order = await production_repo.get_order(db, order_id, lock=True)
+        order = await db.scalar(select(WorkOrder).where(
+            WorkOrder.id == order_id, WorkOrder.deleted == 0,
+        ).with_for_update().execution_options(populate_existing=True))
         if not order:
             raise errors.NotFoundError(msg='WORK_ORDER_NOT_FOUND')
         if order.status == WorkOrderStatus.RELEASED:
             return await ProductionService.get_order(db, order.id)
         if order.status != WorkOrderStatus.DRAFT:
             raise errors.ConflictError(msg='WORK_ORDER_NOT_DRAFT')
+        await EngineeringGuard.check_release(db, order.id)
         if not await production_repo.operations(db, order.id) or not await production_repo.requirements(db, order.id):
             raise errors.ConflictError(msg='WORK_ORDER_SNAPSHOT_INCOMPLETE')
+        from backend.plugin.production.service.esop_service import esop_service
+
+        await esop_service.freeze_snapshots_for_order(db, order)
         order.status = WorkOrderStatus.RELEASED
         await db.flush()
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_work_order_released(db, order)
         return await ProductionService.get_order(db, order.id)
 
     @staticmethod
@@ -245,28 +245,82 @@ class ProductionService:
         db.add(issue)
         await db.flush()
         lines: list[MaterialIssueLine] = []
+        req_map: dict[int, WorkOrderMaterialRequirement] = {}
         for index, item in enumerate(obj.lines, start=1):
             requirement = await production_repo.requirement(db, item.requirement_id, lock=True)
             if not requirement or requirement.work_order_id != order.id:
                 raise errors.NotFoundError(msg='WORK_ORDER_REQUIREMENT_NOT_FOUND')
-            if requirement.issued_quantity + item.quantity > requirement.required_quantity:
+
+            actual_material_id = requirement.material_id
+            equiv_orig_qty = item.quantity
+            sub_approval = None
+            if item.substitute_approval_id is not None:
+                from decimal import ROUND_HALF_UP
+                from backend.plugin.bom.enums import WorkOrderSubstituteStatus
+                from backend.plugin.bom.model.substitute import WorkOrderSubstituteApproval
+                from backend.plugin.trace.enums import LotStatus
+
+                sub_approval = await db.scalar(
+                    select(WorkOrderSubstituteApproval)
+                    .where(
+                        WorkOrderSubstituteApproval.id == item.substitute_approval_id,
+                        WorkOrderSubstituteApproval.work_order_id == order.id,
+                        WorkOrderSubstituteApproval.requirement_id == requirement.id,
+                        WorkOrderSubstituteApproval.deleted == 0,
+                    )
+                    .with_for_update()
+                )
+                if not sub_approval or str(getattr(sub_approval.status, 'value', sub_approval.status)) != WorkOrderSubstituteStatus.ACTIVE.value:
+                    raise errors.ConflictError(msg='SUBSTITUTE_APPROVAL_NOT_ACTIVE')
+                if sub_approval.issued_substitute_quantity + item.quantity > sub_approval.approved_substitute_quantity:
+                    raise errors.ConflictError(msg='SUBSTITUTE_ISSUE_EXCEEDS_APPROVED')
+                actual_material_id = sub_approval.substitute_material_id
+                if item.lot_id is not None:
+                    lot = await db.scalar(
+                        select(MaterialLot).where(MaterialLot.id == item.lot_id, MaterialLot.deleted == 0)
+                    )
+                    if not lot:
+                        raise errors.NotFoundError(msg='LOT_NOT_FOUND')
+                    if lot.material_id != actual_material_id:
+                        raise errors.ConflictError(msg='LOT_MATERIAL_MISMATCH')
+                    if str(getattr(lot.status, 'value', lot.status)) != LotStatus.ACTIVE.value:
+                        raise errors.ConflictError(msg='SUBSTITUTE_LOT_QUALITY_INVALID')
+                    if str(getattr(lot.quality_status, 'value', lot.quality_status)) != QualityStatus.PASS.value:
+                        raise errors.ConflictError(msg='SUBSTITUTE_LOT_QUALITY_INVALID')
+                    now_ts = timezone.now()
+                    if lot.expiry_date is not None:
+                        exp = lot.expiry_date if lot.expiry_date.tzinfo is not None else lot.expiry_date.replace(tzinfo=now_ts.tzinfo)
+                        if exp < now_ts:
+                            raise errors.ConflictError(msg='SUBSTITUTE_LOT_EXPIRED')
+                equiv_orig_qty = (item.quantity / sub_approval.conversion_ratio_snapshot).quantize(
+                    Decimal('0.000001'), rounding=ROUND_HALF_UP
+                )
+
+            if requirement.issued_quantity + equiv_orig_qty > requirement.required_quantity:
                 raise errors.ConflictError(msg='ISSUE_QUANTITY_EXCEEDS_REQUIREMENT')
             transaction = await inventory_service.post_transaction(
                 db, idempotency_key=f'MATERIAL_ISSUE:{issue.id}:{index}', transaction_type=StockTransactionType.ISSUE,
-                material_id=requirement.material_id, lot_id=item.lot_id, warehouse_id=item.warehouse_id,
+                material_id=actual_material_id, lot_id=item.lot_id, warehouse_id=item.warehouse_id,
                 location_id=item.location_id, quantity_delta=-item.quantity, reference_type='MATERIAL_ISSUE',
                 reference_id=issue.id, reference_no=issue.issue_no, remark=obj.remark,
                 operator_id=ProductionService._operator_id(),
             )
             line = MaterialIssueLine(
-                issue_id=issue.id, requirement_id=requirement.id, material_id=requirement.material_id,
+                issue_id=issue.id, requirement_id=requirement.id, material_id=actual_material_id,
                 lot_id=item.lot_id, warehouse_id=item.warehouse_id, location_id=item.location_id,
                 quantity=item.quantity, stock_transaction_id=transaction.id,
+                substitute_approval_id=sub_approval.id if sub_approval else None,
             )
             db.add(line)
             lines.append(line)
-            requirement.issued_quantity += item.quantity
+            req_map[requirement.id] = requirement
+            requirement.issued_quantity += equiv_orig_qty
+            if sub_approval is not None:
+                sub_approval.issued_substitute_quantity += item.quantity
         await db.flush()
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_material_issue(db, order, issue, lines, req_map)
         detail = MaterialIssueDetail.model_validate(issue)
         detail.lines = [MaterialIssueLineDetail.model_validate(line) for line in lines]
         return detail
@@ -291,6 +345,9 @@ class ProductionService:
         document = MaterialReturn(return_no=number, work_order_id=order.id, remark=obj.remark)
         db.add(document)
         await db.flush()
+        return_lines: list[MaterialReturnLine] = []
+        issue_line_map: dict[int, MaterialIssueLine] = {}
+        req_map: dict[int, WorkOrderMaterialRequirement] = {}
         for index, item in enumerate(obj.lines, start=1):
             issue_line = await production_repo.issue_line(db, item.issue_line_id, lock=True)
             if not issue_line:
@@ -307,10 +364,35 @@ class ProductionService:
                 reference_id=document.id, reference_no=document.return_no, remark=obj.remark,
                 operator_id=ProductionService._operator_id(),
             )
-            db.add(MaterialReturnLine(return_id=document.id, issue_line_id=issue_line.id, quantity=item.quantity, stock_transaction_id=transaction.id))
+            rline = MaterialReturnLine(return_id=document.id, issue_line_id=issue_line.id, quantity=item.quantity, stock_transaction_id=transaction.id)
+            db.add(rline)
+            return_lines.append(rline)
+            issue_line_map[issue_line.id] = issue_line
+            req_map[requirement.id] = requirement
             issue_line.returned_quantity += item.quantity
-            requirement.returned_quantity += item.quantity
+            equiv_ret_qty = item.quantity
+            if issue_line.substitute_approval_id is not None:
+                from decimal import ROUND_HALF_UP
+                from backend.plugin.bom.model.substitute import WorkOrderSubstituteApproval
+
+                sub_approval = await db.scalar(
+                    select(WorkOrderSubstituteApproval)
+                    .where(
+                        WorkOrderSubstituteApproval.id == issue_line.substitute_approval_id,
+                        WorkOrderSubstituteApproval.deleted == 0,
+                    )
+                    .with_for_update()
+                )
+                if sub_approval is not None:
+                    sub_approval.returned_substitute_quantity += item.quantity
+                    equiv_ret_qty = (item.quantity / sub_approval.conversion_ratio_snapshot).quantize(
+                        Decimal('0.000001'), rounding=ROUND_HALF_UP
+                    )
+            requirement.returned_quantity += equiv_ret_qty
         await db.flush()
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_material_return(db, order, document, return_lines, issue_line_map, req_map)
         return document
 
     @staticmethod
@@ -447,6 +529,9 @@ class ProductionService:
         from backend.plugin.equipment.service.mold_service import mold_service
 
         await mold_service.register_report_usage(db, report)
+        from backend.plugin.erp_kernel.service.auto_sync_service import kernel_auto_sync
+
+        await kernel_auto_sync.on_production_report(db, order, report, lot)
         return report
 
 

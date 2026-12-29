@@ -13,3 +13,11 @@ extend = "admin"
 [api.purchasing]
 prefix = "/purchasing"
 tags = "ERP purchasing"
+
+[api.subcontract]
+prefix = "/subcontract"
+tags = "ERP subcontracting"
+
+[api.rfq]
+prefix = "/rfq"
+tags = "ERP RFQ"

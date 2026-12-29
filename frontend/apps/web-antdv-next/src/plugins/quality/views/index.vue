@@ -27,6 +27,7 @@ import { message } from 'antdv-next';
 import { useRouter } from 'vue-router';
 
 import { $t } from '#/locales';
+import SpcPanel from './spc.vue';
 import { getMaterialOptionsApi } from '../../material/api';
 import { getWarehouseListApi, getWarehouseTreeApi } from '../../warehouse/api';
 import {
@@ -585,6 +586,9 @@ onMounted(async () => {
             <a-table :loading="loading" :data-source="afterSalesOrders" row-key="id" :pagination="{ pageSize: 20 }" @row="(row: AfterSalesOrder) => ({ onClick: () => selectAfterSales(row) })">
               <a-table-column title="执行单号" data-index="execution_no" /><a-table-column title="RMA ID" data-index="return_id" /><a-table-column title="类型" data-index="resolution_type" /><a-table-column title="状态" data-index="status" /><a-table-column title="库存流水" data-index="stock_transaction_id" />
             </a-table>
+          </a-tab-pane>
+          <a-tab-pane key="spc" tab="巡检与 SPC">
+            <SpcPanel />
           </a-tab-pane>
         </a-tabs>
       </a-card>

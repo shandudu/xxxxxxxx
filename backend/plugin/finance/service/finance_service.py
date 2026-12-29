@@ -378,7 +378,7 @@ class FinanceService:
             existing = await db.scalar(select(FixedAssetDepreciation).where(FixedAssetDepreciation.asset_id == asset.id, FixedAssetDepreciation.period_id == period.id, FixedAssetDepreciation.deleted == 0))
             if existing: rows.append(FixedAssetDepreciationDetail.model_validate(existing)); total += money(existing.depreciation_amount); continue
             remaining = money(asset.net_value - asset.residual_value)
-            amount = money(min(remaining, asset.original_value - asset.residual_value) / Decimal(asset.useful_life_months)) if remaining > 0 else Decimal('0')
+            amount = money(min(remaining, (asset.original_value - asset.residual_value) / Decimal(asset.useful_life_months))) if remaining > 0 else Decimal('0')
             if amount <= 0: continue
             asset.accumulated_depreciation = money(asset.accumulated_depreciation + amount); asset.net_value = money(max(asset.residual_value, asset.net_value - amount))
             dep = FixedAssetDepreciation(asset_id=asset.id, period_id=period.id, depreciation_amount=amount, accumulated_depreciation=asset.accumulated_depreciation, net_value=asset.net_value, posted_at=timezone.now())
@@ -565,7 +565,7 @@ class FinanceService:
                 occurred = tx.occurred_at
                 delta = money(tx.quantity_delta)
                 tx_type = str(getattr(tx.transaction_type, 'value', tx.transaction_type))
-                if tx_type in positive_types and delta > 0:
+                if (tx_type in positive_types or tx_type == StockTransactionType.ADJUSTMENT.value) and delta > 0:
                     rate = receipt_rates.get(tx.id)
                     if rate is None and tx.reference_type == 'WORK_ORDER' and tx.reference_id:
                         rate = production_rates.get(tx.reference_id)
@@ -578,7 +578,7 @@ class FinanceService:
                     if rate > 0:
                         known_receipt_qty += delta
                     qty += delta; value += amount
-                elif tx_type in negative_types and delta < 0:
+                elif (tx_type in negative_types or tx_type == StockTransactionType.ADJUSTMENT.value) and delta < 0:
                     out_qty = -delta; rate = money(value / qty) if qty > 0 else Decimal('0'); amount = money(out_qty * rate)
                     if occurred >= start_at:
                         issue_qty += out_qty; issue_value += amount
@@ -663,7 +663,48 @@ class FinanceService:
             raise errors.NotFoundError(msg='THREE_WAY_MATCH_SOURCE_NOT_FOUND')
         if receipt_line.purchase_order_line_id != po_line.id or invoice.supplier_id != (await db.scalar(select(SupplierReceipt.supplier_id).where(SupplierReceipt.id == receipt_line.supplier_receipt_id))):
             raise errors.RequestError(msg='THREE_WAY_MATCH_SOURCE_MISMATCH')
-        quantity_variance = money(receipt_line.quantity - po_line.ordered_quantity); invoice_unit_price = money(invoice.net_amount / receipt_line.quantity) if receipt_line.quantity else Decimal('0'); price_variance = money(invoice_unit_price - money(po_line.unit_price))
+        pairs = list(
+            (
+                await db.execute(
+                    select(SupplierReceiptLine, PurchaseOrderLine)
+                    .join(PurchaseOrderLine, PurchaseOrderLine.id == SupplierReceiptLine.purchase_order_line_id)
+                    .where(
+                        SupplierReceiptLine.supplier_receipt_id == receipt_line.supplier_receipt_id,
+                        SupplierReceiptLine.deleted == 0,
+                        PurchaseOrderLine.deleted == 0,
+                    )
+                )
+            ).all()
+        )
+        line_expected_net = money(money(receipt_line.quantity) * money(po_line.unit_price or 0))
+        total_expected_net = money(
+            sum((money(rl.quantity) * money(pol.unit_price or 0) for rl, pol in pairs), Decimal('0'))
+        )
+        if len(pairs) <= 1:
+            allocated_invoice_net = money(invoice.net_amount)
+        elif invoice.source_type == 'SUPPLIER_RECEIPT' and invoice.source_id == receipt_line.supplier_receipt_id:
+            if total_expected_net > 0:
+                allocated_invoice_net = money(Decimal(invoice.net_amount) * line_expected_net / total_expected_net)
+            else:
+                total_qty = sum((money(rl.quantity) for rl, _ in pairs), Decimal('0'))
+                allocated_invoice_net = (
+                    money(Decimal(invoice.net_amount) * money(receipt_line.quantity) / total_qty)
+                    if total_qty > 0
+                    else Decimal('0')
+                )
+        elif total_expected_net > 0 and abs(money(invoice.net_amount) - total_expected_net) <= Decimal('0.000001'):
+            allocated_invoice_net = money(Decimal(invoice.net_amount) * line_expected_net / total_expected_net)
+        else:
+            allocated_invoice_net = money(invoice.net_amount)
+
+        effective_received_qty = (
+            money(po_line.received_quantity)
+            if po_line.received_quantity and po_line.received_quantity > 0
+            else money(receipt_line.quantity)
+        )
+        quantity_variance = money(effective_received_qty - po_line.ordered_quantity)
+        invoice_unit_price = money(allocated_invoice_net / receipt_line.quantity) if receipt_line.quantity else Decimal('0')
+        price_variance = money(invoice_unit_price - money(po_line.unit_price or 0))
         if abs(quantity_variance) > Decimal('0.000001'):
             status = ThreeWayMatchStatus.QUANTITY_VARIANCE
         elif abs(price_variance) > Decimal('0.000001'):
@@ -674,8 +715,13 @@ class FinanceService:
         if existing:
             row = existing
         else:
-            row = ThreeWayMatch(purchase_order_line_id=po_line.id, supplier_receipt_line_id=receipt_line.id, ap_invoice_id=invoice.id, ordered_quantity=po_line.ordered_quantity, received_quantity=receipt_line.quantity, invoiced_quantity=receipt_line.quantity, ordered_unit_price=money(po_line.unit_price), invoiced_unit_price=invoice_unit_price)
+            row = ThreeWayMatch(purchase_order_line_id=po_line.id, supplier_receipt_line_id=receipt_line.id, ap_invoice_id=invoice.id, ordered_quantity=po_line.ordered_quantity, received_quantity=effective_received_qty, invoiced_quantity=receipt_line.quantity, ordered_unit_price=money(po_line.unit_price or 0), invoiced_unit_price=invoice_unit_price)
             db.add(row)
+        row.ordered_quantity = po_line.ordered_quantity
+        row.received_quantity = effective_received_qty
+        row.invoiced_quantity = receipt_line.quantity
+        row.ordered_unit_price = money(po_line.unit_price or 0)
+        row.invoiced_unit_price = invoice_unit_price
         row.quantity_variance = quantity_variance; row.price_variance = price_variance; row.status = status; row.matched_at = timezone.now(); await db.flush(); return ThreeWayMatchDetail.model_validate(row)
 
     @staticmethod
@@ -690,19 +736,22 @@ class FinanceService:
 
     @staticmethod
     async def reconcile_bank(db: AsyncSession, obj: BankReconcileRequest) -> BankStatement:
-        statement = await db.scalar(select(BankStatement).where(BankStatement.id == obj.statement_id, BankStatement.deleted == 0))
+        statement = await db.scalar(select(BankStatement).where(BankStatement.id == obj.statement_id, BankStatement.deleted == 0).with_for_update())
         if not statement:
             raise errors.NotFoundError(msg='BANK_STATEMENT_NOT_FOUND')
         if obj.target_type == 'AR_RECEIPT':
-            target = await db.scalar(select(ARReceipt).where(ARReceipt.id == obj.target_id, ARReceipt.deleted == 0)); expected_direction = BankDirection.IN
+            target = await db.scalar(select(ARReceipt).where(ARReceipt.id == obj.target_id, ARReceipt.deleted == 0).with_for_update()); expected_direction = BankDirection.IN
         else:
-            target = await db.scalar(select(APPayment).where(APPayment.id == obj.target_id, APPayment.deleted == 0)); expected_direction = BankDirection.OUT
+            target = await db.scalar(select(APPayment).where(APPayment.id == obj.target_id, APPayment.deleted == 0).with_for_update()); expected_direction = BankDirection.OUT
         if not target:
             raise errors.NotFoundError(msg='SETTLEMENT_NOT_FOUND')
         if statement.direction != expected_direction or obj.amount > money(target.amount):
             raise errors.RequestError(msg='BANK_RECONCILIATION_MISMATCH')
         if await db.scalar(select(BankReconciliation).where(BankReconciliation.statement_id == statement.id, BankReconciliation.target_type == obj.target_type, BankReconciliation.target_id == obj.target_id, BankReconciliation.deleted == 0)):
             raise errors.RequestError(msg='BANK_RECONCILIATION_ALREADY_EXISTS')
+        target_matched = money(await db.scalar(select(func.coalesce(func.sum(BankReconciliation.matched_amount), 0)).where(BankReconciliation.target_type == obj.target_type, BankReconciliation.target_id == obj.target_id, BankReconciliation.deleted == 0)))
+        if target_matched + obj.amount > money(target.amount):
+            raise errors.RequestError(msg='BANK_RECONCILIATION_EXCEEDS_TARGET')
         matched = money(await db.scalar(select(func.coalesce(func.sum(BankReconciliation.matched_amount), 0)).where(BankReconciliation.statement_id == statement.id, BankReconciliation.deleted == 0)))
         if matched + obj.amount > money(statement.amount):
             raise errors.RequestError(msg='BANK_RECONCILIATION_EXCEEDS_STATEMENT')
@@ -714,19 +763,47 @@ class FinanceService:
         statement = await db.scalar(select(BankStatement).where(BankStatement.id == statement_id, BankStatement.deleted == 0))
         if not statement:
             raise errors.NotFoundError(msg='BANK_STATEMENT_NOT_FOUND')
+        if not statement.reference_no or not statement.reference_no.strip():
+            return statement
         if statement.direction == BankDirection.IN:
-            target = await db.scalar(select(ARReceipt).where(ARReceipt.deleted == 0, ARReceipt.reference_no == statement.reference_no, ARReceipt.amount == statement.amount))
+            candidates = (
+                await db.scalars(
+                    select(ARReceipt)
+                    .where(ARReceipt.deleted == 0, ARReceipt.reference_no == statement.reference_no, ARReceipt.amount == statement.amount)
+                    .order_by(ARReceipt.id)
+                )
+            ).all()
             target_type = 'AR_RECEIPT'
         else:
-            target = await db.scalar(select(APPayment).where(APPayment.deleted == 0, APPayment.reference_no == statement.reference_no, APPayment.amount == statement.amount))
+            candidates = (
+                await db.scalars(
+                    select(APPayment)
+                    .where(APPayment.deleted == 0, APPayment.reference_no == statement.reference_no, APPayment.amount == statement.amount)
+                    .order_by(APPayment.id)
+                )
+            ).all()
             target_type = 'AP_PAYMENT'
+        target = None
+        for cand in candidates:
+            already_matched = money(
+                await db.scalar(
+                    select(func.coalesce(func.sum(BankReconciliation.matched_amount), 0)).where(
+                        BankReconciliation.target_type == target_type,
+                        BankReconciliation.target_id == cand.id,
+                        BankReconciliation.deleted == 0,
+                    )
+                )
+            )
+            if already_matched == 0:
+                target = cand
+                break
         if not target:
             return statement
         return await FinanceService.reconcile_bank(db, BankReconcileRequest(statement_id=statement.id, target_type=target_type, target_id=target.id, amount=statement.amount))
 
     @staticmethod
     async def settle_ar(db: AsyncSession, obj: SettlementCreate) -> ARReceipt:
-        invoice = await db.scalar(select(ARInvoice).where(ARInvoice.id == obj.document_id, ARInvoice.deleted == 0))
+        invoice = await db.scalar(select(ARInvoice).where(ARInvoice.id == obj.document_id, ARInvoice.deleted == 0).with_for_update())
         if not invoice:
             raise errors.NotFoundError(msg='AR_INVOICE_NOT_FOUND')
         remaining = money(invoice.total_amount - invoice.paid_amount)
@@ -738,7 +815,7 @@ class FinanceService:
 
     @staticmethod
     async def settle_ap(db: AsyncSession, obj: SettlementCreate) -> APPayment:
-        invoice = await db.scalar(select(APInvoice).where(APInvoice.id == obj.document_id, APInvoice.deleted == 0))
+        invoice = await db.scalar(select(APInvoice).where(APInvoice.id == obj.document_id, APInvoice.deleted == 0).with_for_update())
         if not invoice:
             raise errors.NotFoundError(msg='AP_INVOICE_NOT_FOUND')
         remaining = money(invoice.total_amount - invoice.paid_amount)

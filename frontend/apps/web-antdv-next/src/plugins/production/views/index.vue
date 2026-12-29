@@ -17,6 +17,8 @@ import { Page } from '@vben/common-ui';
 import { message } from 'antdv-next';
 
 import { $t } from '#/locales';
+import EngineeringPanel from './engineering.vue';
+import EsopPanel from './esop.vue';
 import { getMaterialOptionsApi } from '../../material/api';
 import { getWarehouseListApi, getWarehouseTreeApi } from '../../warehouse/api';
 import {
@@ -219,9 +221,11 @@ async function submit() {
     } else if (dialogKind.value === 'completeExecution' && activeExecution.value) {
       await completeExecutionApi(activeExecution.value.id, form.value);
       message.success('工序执行已完成');
-    } else {
+    } else if (dialogKind.value === 'report') {
       await reportProductionApi({ ...form.value, lot_no: form.value.lot_no || undefined });
       message.success($t('production.reported'));
+    } else {
+      return;
     }
     dialogVisible.value = false;
     await load();
@@ -254,6 +258,8 @@ onMounted(async () => {
 
 <template>
   <Page :title="$t('production.menu')">
+  <a-tabs>
+    <a-tab-pane key="execution" :tab="$t('production.workOrders')">
   <div v-if="dashboard" class="mb-4 grid grid-cols-4 gap-3">
       <a-card size="small" title="工单总数">{{ dashboard.total_orders }}</a-card>
       <a-card size="small" title="生产中">{{ dashboard.in_progress_orders }}</a-card>
@@ -375,9 +381,9 @@ onMounted(async () => {
     <a-modal v-model:open="dialogVisible" :title="dialogTitle" :confirm-loading="saving" width="650px" @ok="submit">
       <a-form layout="vertical" :model="form">
         <template v-if="dialogKind === 'create'">
-          <a-form-item :label="$t('production.product')" required><a-select v-model:value="form.product_material_id" show-search :options="materials.map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id }))" @change="productChanged" /></a-form-item>
+          <a-form-item :label="$t('production.product')" required><a-select v-model:value="form.product_material_id" show-search option-filter-prop="label" :options="materials.map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id }))" @change="productChanged" /></a-form-item>
           <a-form-item :label="$t('production.bom')" required><a-select v-model:value="form.bom_id" :options="bomOptions.map((item) => ({ label: `${item.bom_code} / ${item.bom_version}`, value: item.id }))" /></a-form-item>
-          <a-form-item :label="$t('production.routing')" required><a-select v-model:value="form.routing_id" :options="routingOptions.map((item) => ({ label: `${item.code ?? item.name} / ${item.routing_version ?? ''}`, value: item.id }))" /></a-form-item>
+          <a-form-item :label="$t('production.routing')" required><a-select v-model:value="form.routing_id" :options="routingOptions.map((item) => ({ label: `${item.code ?? item.name} / ${item.version ?? item.routing_version ?? ''}`, value: item.id }))" /></a-form-item>
           <a-form-item :label="$t('production.planned')" required><a-input-number v-model:value="form.planned_quantity" class="w-full" :min="0.000001" /></a-form-item>
         </template>
         <template v-else-if="dialogKind === 'issue'">
@@ -409,5 +415,9 @@ onMounted(async () => {
         </template>
       </a-form>
     </a-modal>
+    </a-tab-pane>
+    <a-tab-pane key="eco" :tab="$t('production.eco.title')"><EngineeringPanel /></a-tab-pane>
+    <a-tab-pane key="esop" :tab="$t('production.esop.title')"><EsopPanel /></a-tab-pane>
+  </a-tabs>
   </Page>
 </template>

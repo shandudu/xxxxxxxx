@@ -16,6 +16,7 @@ import { Page } from '@vben/common-ui';
 import { message } from 'antdv-next';
 
 import { $t } from '#/locales';
+import SubstitutePanel from './substitute.vue';
 
 import { getMaterialOptionsApi } from '../../material/api';
 import {
@@ -46,6 +47,7 @@ interface TreeViewNode {
   children: TreeViewNode[];
 }
 
+const activeTopTab = ref('bom');
 const products = ref<MaterialOption[]>([]);
 const components = ref<MaterialOption[]>([]);
 const selectedProductId = ref<number>();
@@ -371,7 +373,9 @@ onMounted(loadProducts);
 
 <template>
   <Page auto-content-height>
-    <div class="flex h-full min-h-0 gap-3">
+    <a-tabs v-model:active-key="activeTopTab">
+      <a-tab-pane key="bom" :tab="$t('bom.menu')">
+        <div class="flex h-full min-h-0 gap-3">
       <a-card class="w-72 shrink-0" :body-style="{ padding: '12px' }">
         <template #title>{{ $t('bom.productList') }}</template>
         <a-input-search v-model:value="productKeyword" allow-clear class="mb-3" :placeholder="$t('bom.placeholder.product')" />
@@ -495,6 +499,11 @@ onMounted(loadProducts);
         </div>
       </a-card>
     </div>
+      </a-tab-pane>
+      <a-tab-pane key="substitute" :tab="$t('bom.substitute.title')">
+        <SubstitutePanel />
+      </a-tab-pane>
+    </a-tabs>
 
     <a-modal v-model:open="bomModalOpen" :confirm-loading="saving" :title="editingBomId ? $t('bom.title.edit') : $t('bom.title.create')" width="680px" @ok="saveBom">
       <a-form layout="vertical"><a-row :gutter="16">

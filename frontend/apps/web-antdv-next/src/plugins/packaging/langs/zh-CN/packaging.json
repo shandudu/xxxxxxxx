@@ -1,11 +1,154 @@
 {
   "menu": "扫码包装",
+  "lookup": {
+    "title": "扫码找箱",
+    "placeholder": "扫描或输入箱码（不是产品条码）",
+    "action": "定位包装箱",
+    "found": "已定位所属任务和包装箱",
+    "changed": "箱与任务信息已变化，请重新查询"
+  },
   "title": "完工品扫码包装工作台",
   "subtitle": "包装规格 → 包装任务 → Lot/SN 扫码装箱 → 称重封箱 → 检验放行 → 成品入库",
-  "tab": { "workbench": "包装工作台", "task": "包装任务", "spec": "包装规格" },
-  "action": { "refresh": "刷新", "createSpec": "新增规格", "createTask": "新增任务", "release": "下达", "start": "开工", "select": "进入工作台", "createHu": "新建包装箱", "scan": "扫码装箱", "weight": "记录称重", "seal": "封箱", "inspectPass": "检验放行", "inspectFail": "检验不合格", "print": "打印标签", "stock": "放行入库" },
-  "field": { "specCode": "规格编码", "specName": "规格名称", "materialId": "物品 ID", "unitsPerCarton": "每箱数量", "version": "版本", "weightRequired": "启用称重校验", "targetWeight": "目标毛重", "tolerance": "重量公差", "labelTemplate": "标签模板", "reportId": "报工单 ID", "specification": "包装规格", "plannedQuantity": "计划数量", "taskNo": "任务号", "status": "状态", "packedQuantity": "已包装/计划", "lotId": "批次 ID", "huCode": "包装箱码", "capacity": "容量", "quantity": "箱内数量", "scanCode": "Lot/SN 条码", "scanQuantity": "扫描数量", "grossWeight": "毛重", "tareWeight": "皮重", "weightResult": "称重结果", "content": "箱内明细" },
-  "placeholder": { "scan": "扫描或输入 Lot/SN 后回车", "selectTask": "请先在包装任务中选择任务" },
-  "dashboard": { "draft": "草稿任务", "active": "执行中任务", "packed": "待放行任务", "released": "已入库任务", "openHu": "开放包装箱", "heldHu": "质量隔离箱" },
-  "tips": { "specCreated": "包装规格已创建", "taskCreated": "包装任务已创建", "taskReleased": "包装任务已下达", "huCreated": "包装箱码已创建", "scanAccepted": "扫码装箱成功", "weightRecorded": "称重结果已记录", "huSealed": "封箱完成", "inspectionCompleted": "包装检验已完成", "labelRecorded": "标签打印记录已保存", "releasedToStock": "包装成品已放行入库", "required": "请填写必填字段" }
+  "tab": {
+    "workbench": "包装工作台",
+    "task": "包装任务",
+    "spec": "包装规格"
+  },
+  "action": {
+    "refresh": "刷新",
+    "createSpec": "新增规格",
+    "createTask": "新增任务",
+    "release": "下达",
+    "start": "开工",
+    "select": "进入工作台",
+    "createHu": "新建包装箱",
+    "scan": "扫码装箱",
+    "weight": "记录称重",
+    "seal": "封箱",
+    "inspectPass": "检验放行",
+    "inspectFail": "检验不合格",
+    "print": "打印标签",
+    "stock": "放行入库",
+    "retryScan": "重试原扫码请求"
+  },
+  "field": {
+    "specCode": "规格编码",
+    "specName": "规格名称",
+    "materialId": "物品 ID",
+    "unitsPerCarton": "每箱数量",
+    "version": "版本",
+    "weightRequired": "启用称重校验",
+    "targetWeight": "目标毛重",
+    "tolerance": "重量公差",
+    "labelTemplate": "标签模板",
+    "reportId": "报工单 ID",
+    "specification": "包装规格",
+    "plannedQuantity": "计划数量",
+    "taskNo": "任务号",
+    "status": "状态",
+    "packedQuantity": "已包装/计划",
+    "lotId": "批次 ID",
+    "huCode": "包装箱码",
+    "capacity": "容量",
+    "quantity": "箱内数量",
+    "scanCode": "Lot/SN 条码",
+    "scanQuantity": "扫描数量",
+    "grossWeight": "毛重",
+    "tareWeight": "皮重",
+    "weightResult": "称重结果",
+    "content": "箱内明细",
+    "workOrder": "生产工单",
+    "printReason": "补打原因（补打时必填）",
+    "productionDate": "生产日期",
+    "expiryDate": "有效期至"
+  },
+  "placeholder": {
+    "scan": "扫描或输入 Lot/SN 后回车",
+    "selectTask": "请先在包装任务中选择任务"
+  },
+  "dashboard": {
+    "draft": "草稿任务",
+    "active": "执行中任务",
+    "packed": "待放行任务",
+    "released": "已入库任务",
+    "openHu": "开放包装箱",
+    "heldHu": "质量隔离箱"
+  },
+  "tips": {
+    "specCreated": "包装规格已创建",
+    "taskCreated": "包装任务已创建",
+    "taskReleased": "包装任务已下达",
+    "huCreated": "包装箱码已创建",
+    "scanAccepted": "扫码装箱成功",
+    "weightRecorded": "称重结果已记录",
+    "huSealed": "封箱完成",
+    "inspectionCompleted": "包装检验已完成",
+    "labelRecorded": "标签打印记录已保存",
+    "releasedToStock": "包装成品已放行入库",
+    "required": "请填写必填字段",
+    "popupBlocked": "请允许弹出窗口后重试打印",
+    "printRequested": "将打开浏览器打印；打印记录仅代表请求，不能确认设备出纸。",
+    "scanPending": "扫码结果未确认，请重试原请求。不要刷新页面或重新提交同一批次数量。",
+    "reworkStarted": "返包已发起，旧称重判定已清除",
+    "inspectionNotesRequired": "请填写不合格原因或整改复检说明"
+  },
+  "taskStatus": {
+    "DRAFT": "草稿",
+    "RELEASED": "已下达",
+    "IN_PROGRESS": "执行中",
+    "PACKED": "已装箱",
+    "INSPECTING": "检验中",
+    "RELEASED_TO_STOCK": "已放行入库",
+    "CLOSED": "已关闭",
+    "SUSPENDED": "暂停",
+    "CANCELLED": "取消"
+  },
+  "huStatus": {
+    "OPEN": "待封箱",
+    "SEALED": "已封箱",
+    "QUALITY_HOLD": "质量隔离",
+    "RELEASED": "已放行",
+    "STORED": "已入库",
+    "VOIDED": "已作废",
+    "SHIPPED": "已发货"
+  },
+  "specStatus": {
+    "ACTIVE": "启用",
+    "INACTIVE": "停用"
+  },
+  "weightStatus": {
+    "PASS": "合格",
+    "FAIL": "不合格",
+    "NOT_REQUIRED": "无需称重"
+  },
+  "scanType": {
+    "LOT": "批次",
+    "SERIAL": "序列号"
+  },
+  "history": {
+    "SCAN": "成功扫码记录",
+    "scannedCode": "原始条码",
+    "scanType": "扫码类型",
+    "quantity": "装箱数量",
+    "operator": "操作人 ID",
+    "title": "箱码历史",
+    "WEIGHT": "称重记录",
+    "INSPECTION": "检验记录",
+    "LABEL": "打印请求",
+    "time": "记录时间",
+    "copies": "份数",
+    "reason": "补打原因",
+    "notes": "检验备注",
+    "netWeight": "净重",
+    "REWORK": "返包记录"
+  },
+  "rework": {
+    "start": "发起返包",
+    "reason": "返包原因",
+    "instructions": "整改要求",
+    "source": "失败检验 ID",
+    "reinspection": "复检 ID",
+    "inspectionNotes": "不合格原因 / 实际整改与复检说明",
+    "scope": "仅限数量不变的包装整改。返包后须重新称重（按规格）、封箱和复检。"
+  }
 }
